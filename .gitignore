@@ -1,0 +1,28 @@
+# Model files (large binaries — upload separately to HuggingFace Spaces)
+*.pkl
+*.pt
+*.bin
+*.h5
+
+# HuggingFace model directories (Surender's DL models)
+app/dl_models/distilbert_model/
+app/dl_models/roberta_model/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.ipynb_checkpoints/
+
+# Data cache (HuggingFace datasets)
+~/.cache/huggingface/
+.cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+venv/
+.venv/
