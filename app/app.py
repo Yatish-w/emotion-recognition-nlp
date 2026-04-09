@@ -13,7 +13,7 @@ EMOTION_LABELS = [
     "relief", "remorse", "sadness", "surprise", "neutral",
 ]
 
-THRESHOLD = 0.30   # minimum score to show a label; show top-3 if nothing clears it
+FALLBACK_THRESHOLD = 0.30   # used for XGBoost (no per-class tuning); show top-3 if nothing clears it
 
 # ── Text cleaning — must match training preprocessing exactly ─────────────────
 def clean_text(text: str) -> str:
@@ -35,30 +35,40 @@ def _load_classical():
     if _classical_cache:
         return _classical_cache
     base = os.path.join(os.path.dirname(__file__), "classical_models")
-    _classical_cache["tfidf"] = joblib.load(os.path.join(base, "tfidf_vectorizer.pkl"))
-    _classical_cache["mlb"]   = joblib.load(os.path.join(base, "mlb.pkl"))
-    _classical_cache["lr"]    = joblib.load(os.path.join(base, "logistic_regression.pkl"))
-    _classical_cache["svm"]   = joblib.load(os.path.join(base, "svm.pkl"))
-    _classical_cache["xgb"]   = joblib.load(os.path.join(base, "xgboost.pkl"))
+    _classical_cache["tfidf"]          = joblib.load(os.path.join(base, "tfidf_vectorizer.pkl"))
+    _classical_cache["mlb"]            = joblib.load(os.path.join(base, "mlb.pkl"))
+    # Upgraded models: balanced class weights + calibrated probabilities
+    _classical_cache["lr"]             = joblib.load(os.path.join(base, "logistic_regression_balanced.pkl"))
+    _classical_cache["svm"]            = joblib.load(os.path.join(base, "svm_calibrated.pkl"))
+    _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost_balanced.pkl"))
+    # Per-class tuned thresholds (LR and SVM only)
+    _classical_cache["thresholds_lr"]  = joblib.load(os.path.join(base, "thresholds_lr.pkl"))
+    _classical_cache["thresholds_svm"] = joblib.load(os.path.join(base, "thresholds_svm.pkl"))
     return _classical_cache
 
 
-def _sigmoid(x: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-np.clip(x, -50, 50)))
-
-
 def predict_classical(text: str, model_key: str) -> np.ndarray:
-    """Returns probability array of shape (28,) for classical models."""
+    """
+    Returns a probability array of shape (28,) using the best available model:
+    - LR:  balanced class weights + per-class tuned thresholds
+    - SVM: balanced + Platt-calibrated probabilities + per-class tuned thresholds
+    - XGB: balanced scale_pos_weight (no threshold tuning — uses FALLBACK_THRESHOLD)
+    """
     cache = _load_classical()
-    X = cache["tfidf"].transform([clean_text(text)])
+    X     = cache["tfidf"].transform([clean_text(text)])
 
-    if model_key == "svm":
-        # LinearSVC has no predict_proba; normalise decision scores via sigmoid
-        scores = _sigmoid(cache["svm"].decision_function(X)[0])
-    elif model_key == "lr":
-        scores = cache["lr"].predict_proba(X)[0]
+    if model_key == "lr":
+        proba      = cache["lr"].predict_proba(X)[0]          # (28,)
+        thresholds = cache["thresholds_lr"]
+        # Re-scale: return threshold-adjusted scores so the UI threshold logic works
+        # Divide by threshold so values ≥1.0 mean "predicted positive"
+        scores = proba / np.maximum(thresholds, 1e-6)
+    elif model_key == "svm":
+        proba      = cache["svm"].predict_proba(X)[0]         # (28,) — calibrated
+        thresholds = cache["thresholds_svm"]
+        scores = proba / np.maximum(thresholds, 1e-6)
     elif model_key == "xgb":
-        scores = cache["xgb"].predict_proba(X)[0]
+        scores = cache["xgb"].predict_proba(X)[0]             # (28,)
     else:
         raise ValueError(f"Unknown classical model key: {model_key}")
 
@@ -177,7 +187,9 @@ def predict(text: str, model_name: str):
 
     label_scores = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
 
-    above = {k: v for k, v in label_scores.items() if v >= THRESHOLD}
+    # For LR/SVM scores are ratio-scaled (>=1.0 means positive); for XGB use raw prob
+    cutoff = 1.0 if model_name in ("Logistic Regression", "LinearSVC") else FALLBACK_THRESHOLD
+    above = {k: v for k, v in label_scores.items() if v >= cutoff}
     if not above:
         # Nothing crossed threshold — show top 3 anyway
         above = dict(sorted(label_scores.items(), key=lambda x: x[1], reverse=True)[:3])
@@ -186,6 +198,38 @@ def predict(text: str, model_name: str):
     predicted_str = ", ".join(f"**{k}**" for k in above)
     return above, f"Detected: {predicted_str}"
 
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ANALYSIS DATA
+# Populate DL rows once Surender shares his numbers.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Results on GoEmotions test set
+RESULTS = [
+    # model              micro_f1  macro_f1  hamming
+    ("Logistic Regression", 0.4033,   0.2173,   0.0344),
+    ("LinearSVC",           0.4798,   0.3154,   0.0333),
+    ("XGBoost",             0.4212,   0.3222,   0.0342),
+    # TODO (Surender): replace None values with actual numbers
+    ("BiLSTM",              None,     None,     None),
+    ("DistilBERT",          None,     None,     None),
+    ("RoBERTa",             None,     None,     None),
+]
+
+def _fmt(v):
+    return f"{v:.4f}" if v is not None else "—"
+
+METRICS_MD = """
+| Model | Type | Micro F1 | Macro F1 | Hamming Loss |
+|---|---|---|---|---|
+""" + "\n".join(
+    f"| {m} | {'Classical ML' if m in ('Logistic Regression','LinearSVC','XGBoost') else 'Deep Learning'} "
+    f"| {_fmt(mi)} | {_fmt(ma)} | {_fmt(h)} |"
+    for m, mi, ma, h in RESULTS
+)
+
+# Path to the per-emotion F1 chart generated by the classical_ml notebook
+_CHART_PATH = os.path.join(os.path.dirname(__file__), "classical_models", "per_emotion_f1_comparison.png")
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # GRADIO UI
@@ -207,64 +251,84 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=gr.themes.Soft()) as d
         # Emotion Recognition in Text
         **CS6120 NLP Project · Northeastern University**
         Predicts emotions from the [GoEmotions](https://huggingface.co/datasets/google-research-datasets/go_emotions) taxonomy (28 labels).
-        Classical ML models by Yatish · Deep Learning models by Surender
+        Classical ML by Yatish · Deep Learning by Surender
         """
     )
 
-    with gr.Row():
-        with gr.Column(scale=3):
-            text_input = gr.Textbox(
-                label="Input Text",
-                placeholder="Type or paste any text here...",
-                lines=4,
-            )
+    with gr.Tabs():
+
+        # ── Tab 1: Predict ────────────────────────────────────────────────────
+        with gr.Tab("Predict"):
             with gr.Row():
-                model_dropdown = gr.Dropdown(
-                    choices=MODEL_OPTIONS,
-                    value="LinearSVC",
-                    label="Model",
-                    scale=2,
-                )
-                submit_btn = gr.Button("Predict", variant="primary", scale=1)
-            status_output = gr.Markdown()
+                with gr.Column(scale=3):
+                    text_input = gr.Textbox(
+                        label="Input Text",
+                        placeholder="Type or paste any text here...",
+                        lines=4,
+                    )
+                    with gr.Row():
+                        model_dropdown = gr.Dropdown(
+                            choices=MODEL_OPTIONS,
+                            value="LinearSVC",
+                            label="Model",
+                            scale=2,
+                        )
+                        submit_btn = gr.Button("Predict", variant="primary", scale=1)
+                    status_output = gr.Markdown()
 
-        with gr.Column(scale=2):
-            label_output = gr.Label(label="Emotion Scores (top predictions)", num_top_classes=10)
+                with gr.Column(scale=2):
+                    label_output = gr.Label(
+                        label="Emotion Scores (top predictions)",
+                        num_top_classes=10,
+                    )
 
-    submit_btn.click(
-        fn=predict,
-        inputs=[text_input, model_dropdown],
-        outputs=[label_output, status_output],
-    )
-    text_input.submit(
-        fn=predict,
-        inputs=[text_input, model_dropdown],
-        outputs=[label_output, status_output],
-    )
+            submit_btn.click(
+                fn=predict,
+                inputs=[text_input, model_dropdown],
+                outputs=[label_output, status_output],
+            )
+            text_input.submit(
+                fn=predict,
+                inputs=[text_input, model_dropdown],
+                outputs=[label_output, status_output],
+            )
 
-    gr.Examples(
-        examples=EXAMPLES,
-        inputs=[text_input, model_dropdown],
-        outputs=[label_output, status_output],
-        fn=predict,
-        cache_examples=False,
-        label="Try these examples",
-    )
+            gr.Examples(
+                examples=EXAMPLES,
+                inputs=[text_input, model_dropdown],
+                outputs=[label_output, status_output],
+                fn=predict,
+                cache_examples=False,
+                label="Try these examples",
+            )
 
-    gr.Markdown(
-        """
-        ---
-        **Models available:**
-        | Model | Type | Status |
-        |---|---|---|
-        | Logistic Regression | Classical ML (TF-IDF) | ✅ Ready |
-        | LinearSVC | Classical ML (TF-IDF) | ✅ Ready |
-        | XGBoost | Classical ML (TF-IDF) | ✅ Ready |
-        | BiLSTM | Deep Learning (PyTorch) | 🔜 Coming soon |
-        | DistilBERT | Transformer (HuggingFace) | 🔜 Coming soon |
-        | RoBERTa | Transformer (HuggingFace) | 🔜 Coming soon |
-        """
-    )
+        # ── Tab 2: Model Analysis ─────────────────────────────────────────────
+        with gr.Tab("Model Analysis"):
+            gr.Markdown(
+                """
+                ## Test Set Performance (GoEmotions — 5,427 samples)
+                All models evaluated with the same metrics for a fair comparison.
+                Deep Learning results will be added once training is complete.
+                """
+            )
+            gr.Markdown(METRICS_MD)
+
+            gr.Markdown(
+                """
+                ### Key Findings
+                - **LinearSVC** achieves the best Micro F1 (0.48) — strongest on high-frequency emotions
+                - **XGBoost** achieves the best Macro F1 (0.32) — better balance across rare emotions
+                - **Logistic Regression** is weakest overall, especially on Macro F1 (0.22)
+                - All classical models struggle on rare emotions (grief, nervousness, pride) due to limited training examples — expected improvement with DL models
+                - **59.5%** of test samples were misclassified by all 3 classical models, often on ambiguous or multi-label examples
+                """
+            )
+
+            gr.Markdown("### Per-Emotion F1 — Classical ML Models")
+            if os.path.exists(_CHART_PATH):
+                gr.Image(value=_CHART_PATH, label="Per-Emotion F1 Comparison", show_label=False)
+            else:
+                gr.Markdown("_Chart will appear here once the classical_ml notebook has been run._")
 
 if __name__ == "__main__":
     demo.launch()
