@@ -34,7 +34,8 @@ def _load_classical():
     """Lazy-load classical ML artefacts once, then cache."""
     if _classical_cache:
         return _classical_cache
-    base = os.path.join(os.path.dirname(__file__), "classical_models")
+    _dir = os.path.dirname(__file__)
+    base = os.path.join(_dir, "classical_models") if os.path.isdir(os.path.join(_dir, "classical_models")) else _dir
     _classical_cache["tfidf"]          = joblib.load(os.path.join(base, "tfidf_vectorizer.pkl"))
     _classical_cache["mlb"]            = joblib.load(os.path.join(base, "mlb.pkl"))
     # Upgraded models: balanced class weights + calibrated probabilities
