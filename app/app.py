@@ -82,79 +82,52 @@ def predict_classical(text: str, model_key: str) -> np.ndarray:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# DEEP LEARNING — stubs for Surender to implement
+# DEEP LEARNING — Surender's fine-tuned transformers (loaded from HF Hub)
 # ═══════════════════════════════════════════════════════════════════════════════
+
+import torch
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 _dl_cache = {}
 
-# ── BiLSTM ────────────────────────────────────────────────────────────────────
-def predict_bilstm(text: str) -> np.ndarray:
-    """
-    TODO (Surender): Implement BiLSTM inference.
+# HF Hub repo IDs for each DL model
+_DL_REPOS = {
+    "roberta":    "donutglaze/emotion-e6-roberta",
+    "distilbert": "donutglaze/emotion-e7-distilbert",
+    "bert":       "donutglaze/emotion-e7-bert",
+}
 
-    Expected steps:
-    1. Load vocab.pkl and bilstm.pt from dl_models/
-    2. Tokenise `text` using the same vocab used during training
-    3. Run forward pass through BiLSTM model
-    4. Apply sigmoid to logits → probabilities
-    5. Return np.ndarray of shape (28,) with float probabilities
-
-    Example skeleton:
-        import torch, pickle
-        if "bilstm" not in _dl_cache:
-            with open("dl_models/vocab.pkl", "rb") as f:
-                _dl_cache["vocab"] = pickle.load(f)
-            _dl_cache["bilstm"] = torch.load("dl_models/bilstm.pt", map_location="cpu")
-            _dl_cache["bilstm"].eval()
-        vocab = _dl_cache["vocab"]
-        model = _dl_cache["bilstm"]
-        tokens = [vocab.get(w, vocab["<UNK>"]) for w in text.lower().split()]
-        x = torch.tensor(tokens).unsqueeze(0)
-        with torch.no_grad():
-            logits = model(x)
-        return torch.sigmoid(logits).squeeze().numpy()
-    """
-    raise NotImplementedError("BiLSTM model not yet integrated — coming soon.")
+def _load_dl(key: str):
+    """Lazy-load tokenizer + model from HF Hub, cache after first load."""
+    if key not in _dl_cache:
+        repo = _DL_REPOS[key]
+        tok   = AutoTokenizer.from_pretrained(repo)
+        model = AutoModelForSequenceClassification.from_pretrained(repo)
+        model.eval()
+        _dl_cache[key] = (tok, model)
+    return _dl_cache[key]
 
 
-# ── DistilBERT ────────────────────────────────────────────────────────────────
-def predict_distilbert(text: str) -> np.ndarray:
-    """
-    TODO (Surender): Implement DistilBERT inference.
+def _predict_transformer(text: str, key: str) -> np.ndarray:
+    """Shared inference logic for all transformer models."""
+    tok, model = _load_dl(key)
+    inputs = tok(text, truncation=True, max_length=128, return_tensors="pt")
+    with torch.no_grad():
+        logits = model(**inputs).logits.squeeze(0)
+    probs = torch.sigmoid(logits).numpy()          # (28,) in model's label order
 
-    Expected steps:
-    1. Load tokenizer + model from dl_models/distilbert_model/
-    2. Tokenise `text` (truncation=True, max_length=128)
-    3. Run forward pass → logits
-    4. Apply sigmoid → probabilities
-    5. Return np.ndarray of shape (28,)
-
-    Example skeleton:
-        from transformers import AutoTokenizer, AutoModelForSequenceClassification
-        import torch
-        if "distilbert" not in _dl_cache:
-            path = "dl_models/distilbert_model"
-            _dl_cache["distilbert_tok"]   = AutoTokenizer.from_pretrained(path)
-            _dl_cache["distilbert_model"] = AutoModelForSequenceClassification.from_pretrained(path)
-            _dl_cache["distilbert_model"].eval()
-        tok   = _dl_cache["distilbert_tok"]
-        model = _dl_cache["distilbert_model"]
-        inputs = tok(text, return_tensors="pt", truncation=True, max_length=128)
-        with torch.no_grad():
-            logits = model(**inputs).logits
-        return torch.sigmoid(logits).squeeze().numpy()
-    """
-    raise NotImplementedError("DistilBERT model not yet integrated — coming soon.")
+    # Re-order to match EMOTION_LABELS using model's id2label config
+    id2label = model.config.id2label              # {0: "admiration", ...}
+    ordered  = np.zeros(len(EMOTION_LABELS))
+    for idx, label in id2label.items():
+        if label in EMOTION_LABELS:
+            ordered[EMOTION_LABELS.index(label)] = float(probs[idx])
+    return ordered
 
 
-# ── RoBERTa ───────────────────────────────────────────────────────────────────
-def predict_roberta(text: str) -> np.ndarray:
-    """
-    TODO (Surender): Implement RoBERTa inference.
-
-    Same pattern as DistilBERT above but point to dl_models/roberta_model/.
-    """
-    raise NotImplementedError("RoBERTa model not yet integrated — coming soon.")
+def predict_roberta(text: str)    -> np.ndarray: return _predict_transformer(text, "roberta")
+def predict_distilbert(text: str) -> np.ndarray: return _predict_transformer(text, "distilbert")
+def predict_bert(text: str)       -> np.ndarray: return _predict_transformer(text, "bert")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -165,17 +138,24 @@ MODEL_OPTIONS = [
     "Logistic Regression",
     "LinearSVC",
     "XGBoost",
-    "BiLSTM",
     "DistilBERT",
+    "BERT",
     "RoBERTa",
 ]
+
+# Per-model prediction threshold (DL models use fixed thresholds from Surender's training)
+_DL_THRESHOLD = {
+    "RoBERTa":    0.80,
+    "DistilBERT": 0.70,
+    "BERT":       0.75,
+}
 
 _MODEL_FN = {
     "Logistic Regression": lambda t: predict_classical(t, "lr"),
     "LinearSVC":           lambda t: predict_classical(t, "svm"),
     "XGBoost":             lambda t: predict_classical(t, "xgb"),
-    "BiLSTM":              predict_bilstm,
     "DistilBERT":          predict_distilbert,
+    "BERT":                predict_bert,
     "RoBERTa":             predict_roberta,
 }
 
@@ -194,8 +174,14 @@ def predict(text: str, model_name: str):
     label_scores = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
 
     # LR/SVM: sigmoid-normalised scores — positive when score > 0.5 (ratio >= 1.0)
-    # XGBoost: raw probabilities compared against FALLBACK_THRESHOLD
-    cutoff = 0.5 if model_name in ("Logistic Regression", "LinearSVC") else FALLBACK_THRESHOLD
+    # XGBoost: raw probabilities vs FALLBACK_THRESHOLD
+    # DL transformers: raw sigmoid probabilities vs per-model threshold
+    if model_name in ("Logistic Regression", "LinearSVC"):
+        cutoff = 0.5
+    elif model_name in _DL_THRESHOLD:
+        cutoff = _DL_THRESHOLD[model_name]
+    else:
+        cutoff = FALLBACK_THRESHOLD
     above = {k: v for k, v in label_scores.items() if v >= cutoff}
     if not above:
         # Nothing crossed threshold — show top 3 anyway
@@ -223,9 +209,9 @@ RESULTS = [
     ("Logistic Regression", 0.4033,   0.2173,   0.0344),
     ("LinearSVC",           0.4798,   0.3154,   0.0333),
     ("XGBoost",             0.4212,   0.3222,   0.0342),
-    # TODO (Surender): replace None values with actual numbers
-    ("BiLSTM",              None,     None,     None),
+    # DL models — Surender (donutglaze/emotion-e*)
     ("DistilBERT",          None,     None,     None),
+    ("BERT",                None,     None,     None),
     ("RoBERTa",             None,     None,     None),
 ]
 
@@ -236,7 +222,7 @@ METRICS_MD = """
 | Model | Type | Micro F1 | Macro F1 | Hamming Loss |
 |---|---|---|---|---|
 """ + "\n".join(
-    f"| {m} | {'Classical ML' if m in ('Logistic Regression','LinearSVC','XGBoost') else 'Deep Learning'} "
+    f"| {m} | {'Classical ML' if m in ('Logistic Regression','LinearSVC','XGBoost') else 'Deep Learning (Surender)'} "
     f"| {_fmt(mi)} | {_fmt(ma)} | {_fmt(h)} |"
     for m, mi, ma, h in RESULTS
 )
@@ -254,8 +240,8 @@ EXAMPLES = [
     ["Thank you so much for helping me, I really appreciate it.", "LinearSVC"],
     ["I can't believe they would do something like that, it's disgusting.", "XGBoost"],
     ["I'm not sure what to think about this whole situation.", "Logistic Regression"],
-    ["This is so funny I can't stop laughing!", "LinearSVC"],
-    ["I'm really scared about what might happen next.", "XGBoost"],
+    ["This is so funny I can't stop laughing!", "RoBERTa"],
+    ["I'm really scared about what might happen next.", "DistilBERT"],
 ]
 
 with gr.Blocks(title="Emotion Recognition in Text", theme=gr.themes.Soft()) as demo:
