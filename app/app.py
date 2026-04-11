@@ -237,7 +237,28 @@ EXAMPLES = [
     ["I'm really scared about what might happen next.", "DistilBERT"],
 ]
 
-with gr.Blocks(title="Emotion Recognition in Text", theme=gr.themes.Soft()) as demo:
+_theme = gr.themes.Base(
+    primary_hue="blue",
+    secondary_hue="slate",
+    neutral_hue="slate",
+    font=gr.themes.GoogleFont("Inter"),
+).set(
+    body_background_fill="#f8fafc",
+    block_background_fill="#ffffff",
+    block_border_width="1px",
+    block_border_color="#e2e8f0",
+    block_shadow="0 1px 3px rgba(0,0,0,0.06)",
+    button_primary_background_fill="#2563eb",
+    button_primary_background_fill_hover="#1d4ed8",
+    button_primary_text_color="#ffffff",
+)
+
+with gr.Blocks(title="Emotion Recognition in Text", theme=_theme, css="""
+    .gradio-container { max-width: 1000px !important; margin: 0 auto; }
+    h1 { font-size: 1.6rem !important; font-weight: 700 !important;
+         color: #0f172a !important; margin-bottom: 0.1rem !important; }
+    .tab-nav button { font-weight: 600 !important; }
+""") as demo:
     gr.Markdown("# Emotion Recognition in Text")
 
     with gr.Tabs():
