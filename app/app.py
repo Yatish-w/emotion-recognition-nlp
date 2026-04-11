@@ -13,7 +13,8 @@ EMOTION_LABELS = [
     "relief", "remorse", "sadness", "surprise", "neutral",
 ]
 
-FALLBACK_THRESHOLD = 0.30   # used for XGBoost (no per-class tuning); show top-3 if nothing clears it
+FALLBACK_THRESHOLD = 0.40   # used for XGBoost (no per-class tuning); show top-3 if nothing clears it
+MIN_TUNED_THRESHOLD = 0.30  # floor for per-class tuned thresholds so rare emotions don't fire too easily
 
 # ── Text cleaning — must match training preprocessing exactly ─────────────────
 def clean_text(text: str) -> str:
@@ -43,8 +44,8 @@ def _load_classical():
     _classical_cache["svm"]            = joblib.load(os.path.join(base, "svm_calibrated.pkl"))
     _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost_balanced.pkl"))
     # Per-class tuned thresholds (LR and SVM only)
-    _classical_cache["thresholds_lr"]  = joblib.load(os.path.join(base, "thresholds_lr.pkl"))
-    _classical_cache["thresholds_svm"] = joblib.load(os.path.join(base, "thresholds_svm.pkl"))
+    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),  MIN_TUNED_THRESHOLD)
+    _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_svm.pkl")), MIN_TUNED_THRESHOLD)
     return _classical_cache
 
 
@@ -196,6 +197,8 @@ def predict(text: str, model_name: str):
         above = dict(sorted(label_scores.items(), key=lambda x: x[1], reverse=True)[:3])
 
     above = dict(sorted(above.items(), key=lambda x: x[1], reverse=True))
+    # Clip to [0, 1] so Gradio displays correct percentages (LR/SVM scores can exceed 1.0 after ratio-scaling)
+    above = {k: float(np.clip(v, 0.0, 1.0)) for k, v in above.items()}
     predicted_str = ", ".join(f"**{k}**" for k in above)
     return above, f"Detected: {predicted_str}"
 
