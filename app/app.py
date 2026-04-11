@@ -13,8 +13,10 @@ EMOTION_LABELS = [
     "relief", "remorse", "sadness", "surprise", "neutral",
 ]
 
-FALLBACK_THRESHOLD = 0.40   # used for XGBoost (no per-class tuning); show top-3 if nothing clears it
-MIN_TUNED_THRESHOLD = 0.30  # floor for per-class tuned thresholds so rare emotions don't fire too easily
+FALLBACK_THRESHOLD  = 0.45  # XGBoost cutoff — raise to reduce over-prediction
+XGB_MAX_LABELS      = 5     # cap XGBoost to at most this many predicted emotions
+LR_MIN_THRESHOLD    = 0.40  # hard floor for LR per-class thresholds
+MIN_TUNED_THRESHOLD = 0.30  # floor for SVM per-class tuned thresholds
 
 # ── Text cleaning — must match training preprocessing exactly ─────────────────
 def clean_text(text: str) -> str:
@@ -44,7 +46,7 @@ def _load_classical():
     _classical_cache["svm"]            = joblib.load(os.path.join(base, "svm_calibrated.pkl"))
     _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost_balanced.pkl"))
     # Per-class tuned thresholds (LR and SVM only)
-    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),  MIN_TUNED_THRESHOLD)
+    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),  LR_MIN_THRESHOLD)
     _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_svm.pkl")), MIN_TUNED_THRESHOLD)
     return _classical_cache
 
@@ -62,9 +64,11 @@ def predict_classical(text: str, model_key: str) -> np.ndarray:
     if model_key == "lr":
         proba      = cache["lr"].predict_proba(X)[0]          # (28,)
         thresholds = cache["thresholds_lr"]
-        # Re-scale: return threshold-adjusted scores so the UI threshold logic works
-        # Divide by threshold so values ≥1.0 mean "predicted positive"
-        scores = proba / np.maximum(thresholds, 1e-6)
+        # Sigmoid normalization: sigmoid(ratio - 1) maps scores to (0, 1).
+        # ratio >= 1.0 (i.e. proba >= threshold) → display score > 0.5.
+        # Avoids the raw clip-to-1.0 problem that made everything show as 100%.
+        ratio  = proba / np.maximum(thresholds, 1e-6)
+        scores = 1.0 / (1.0 + np.exp(-(ratio - 1.0)))
     elif model_key == "svm":
         proba      = cache["svm"].predict_proba(X)[0]         # (28,) — calibrated
         thresholds = cache["thresholds_svm"]
@@ -189,15 +193,20 @@ def predict(text: str, model_name: str):
 
     label_scores = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
 
-    # For LR/SVM scores are ratio-scaled (>=1.0 means positive); for XGB use raw prob
-    cutoff = 1.0 if model_name in ("Logistic Regression", "LinearSVC") else FALLBACK_THRESHOLD
+    # LR/SVM: sigmoid-normalised scores — positive when score > 0.5 (ratio >= 1.0)
+    # XGBoost: raw probabilities compared against FALLBACK_THRESHOLD
+    cutoff = 0.5 if model_name in ("Logistic Regression", "LinearSVC") else FALLBACK_THRESHOLD
     above = {k: v for k, v in label_scores.items() if v >= cutoff}
     if not above:
         # Nothing crossed threshold — show top 3 anyway
         above = dict(sorted(label_scores.items(), key=lambda x: x[1], reverse=True)[:3])
 
     above = dict(sorted(above.items(), key=lambda x: x[1], reverse=True))
-    # Clip to [0, 1] so Gradio displays correct percentages (LR/SVM scores can exceed 1.0 after ratio-scaling)
+
+    # Cap XGBoost to XGB_MAX_LABELS to prevent over-prediction
+    if model_name == "XGBoost":
+        above = dict(list(above.items())[:XGB_MAX_LABELS])
+
     above = {k: float(np.clip(v, 0.0, 1.0)) for k, v in above.items()}
     predicted_str = ", ".join(f"**{k}**" for k in above)
     return above, f"Detected: {predicted_str}"
