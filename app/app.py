@@ -3,6 +3,9 @@ import re
 import numpy as np
 import joblib
 import gradio as gr
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 # ── Emotion labels (GoEmotions simplified, 28 classes) ───────────────────────
 EMOTION_LABELS = [
@@ -224,6 +227,85 @@ METRICS_MD = "| Model | Type | Micro F1 | Macro F1 | Hamming Loss |\n|---|---|--
 _CHART_PATH = os.path.join(os.path.dirname(__file__), "classical_models", "per_emotion_f1_comparison.png")
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# MOOD JOURNAL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+JOURNAL_EMOTIONS = ["joy", "gratitude", "sadness", "grief", "fear", "nervousness", "anger", "disappointment"]
+
+_EMOTION_COLORS = {
+    "joy":            "#22c55e",
+    "gratitude":      "#eab308",
+    "sadness":        "#6366f1",
+    "grief":          "#7c3aed",
+    "fear":           "#dc2626",
+    "nervousness":    "#f97316",
+    "anger":          "#ef4444",
+    "disappointment": "#64748b",
+}
+
+
+def _build_journal_plot(entries: list):
+    """Build a matplotlib line chart of tracked emotions across logged entries."""
+    fig, ax = plt.subplots(figsize=(8, 4))
+    xs = list(range(1, len(entries) + 1))
+
+    for emotion in JOURNAL_EMOTIONS:
+        ys = [e[emotion] for e in entries]
+        ax.plot(xs, ys, marker="o", linewidth=2, markersize=5,
+                label=emotion.capitalize(), color=_EMOTION_COLORS[emotion])
+
+    ax.set_xlim(0.5, max(7, len(entries)) + 0.5)
+    ax.set_ylim(0, 1)
+    ax.set_xticks(range(1, len(entries) + 1))
+    ax.set_xlabel("Entry #", fontsize=11)
+    ax.set_ylabel("Score", fontsize=11)
+    ax.set_title("Mood Trends Across Journal Entries", fontsize=13, fontweight="bold")
+    ax.legend(loc="upper right", fontsize=8, ncol=2, framealpha=0.7)
+    ax.grid(axis="y", linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    return fig
+
+
+def _wellness_message(entries: list) -> str:
+    if len(entries) == 0:
+        return "📊 Keep logging to see your mood trends."
+
+    recent = entries[-3:]
+
+    low_mood_avg = np.mean([
+        (e["sadness"] + e["grief"] + e["fear"]) / 3
+        for e in recent
+    ])
+    positive_avg = np.mean([
+        (e["joy"] + e["gratitude"]) / 2
+        for e in recent
+    ])
+
+    if low_mood_avg > 0.5:
+        return "⚠️ Your recent entries suggest low mood. Consider talking to someone you trust."
+    if positive_avg > 0.5:
+        return "😊 Your mood looks positive lately!"
+    return "📊 Keep logging to see your mood trends."
+
+
+def log_journal_entry(text: str, entries: list):
+    if not text.strip():
+        fig = _build_journal_plot(entries) if entries else None
+        return entries, fig, _wellness_message(entries), "✏️ Write something before logging."
+
+    scores = predict_classical(text, "lr")
+    score_dict = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
+    tracked   = {e: score_dict[e] for e in JOURNAL_EMOTIONS}
+
+    entries = (entries + [tracked])[-7:]   # keep last 7, no mutation
+
+    fig = _build_journal_plot(entries)
+    msg = _wellness_message(entries)
+    status = f"Entry {len(entries)}/7 logged."
+    return entries, fig, msg, status
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # GRADIO UI
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -314,6 +396,43 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
                 gr.Image(value=_CHART_PATH, label="Per-Emotion F1 Comparison", show_label=False)
             else:
                 gr.Markdown("_Chart will appear here once the classical_ml notebook has been run._")
+
+        # ── Tab 3: Mood Journal ───────────────────────────────────────────────
+        with gr.Tab("Mood Journal"):
+            gr.Markdown(
+                """
+                ## Mood Journal
+                Write a short entry about how you're feeling. We'll track your emotional trends over time (up to 7 entries per session).
+                """
+            )
+
+            journal_state = gr.State([])
+
+            with gr.Row():
+                with gr.Column(scale=3):
+                    journal_input = gr.Textbox(
+                        label="Today's Entry",
+                        placeholder="How are you feeling today? Write freely...",
+                        lines=5,
+                    )
+                    log_btn = gr.Button("Log Today's Entry", variant="primary")
+                    journal_status = gr.Markdown()
+
+                with gr.Column(scale=2):
+                    wellness_output = gr.Markdown("_Log your first entry to see your wellness summary._")
+
+            journal_plot = gr.Plot(label="Emotion Trends")
+
+            log_btn.click(
+                fn=log_journal_entry,
+                inputs=[journal_input, journal_state],
+                outputs=[journal_state, journal_plot, wellness_output, journal_status],
+            )
+            journal_input.submit(
+                fn=log_journal_entry,
+                inputs=[journal_input, journal_state],
+                outputs=[journal_state, journal_plot, wellness_output, journal_status],
+            )
 
 if __name__ == "__main__":
     demo.launch()
