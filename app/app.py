@@ -238,14 +238,7 @@ EXAMPLES = [
 ]
 
 with gr.Blocks(title="Emotion Recognition in Text", theme=gr.themes.Soft()) as demo:
-    gr.Markdown(
-        """
-        # Emotion Recognition in Text
-        **CS6120 NLP Project · Northeastern University**
-        Predicts emotions from the [GoEmotions](https://huggingface.co/datasets/google-research-datasets/go_emotions) taxonomy (28 labels).
-        Classical ML by Yatish · Deep Learning by Surender
-        """
-    )
+    gr.Markdown("# Emotion Recognition in Text")
 
     with gr.Tabs():
 
