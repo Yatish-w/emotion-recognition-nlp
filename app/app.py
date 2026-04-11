@@ -114,15 +114,8 @@ def _predict_transformer(text: str, key: str) -> np.ndarray:
     inputs = tok(text, truncation=True, max_length=128, return_tensors="pt")
     with torch.no_grad():
         logits = model(**inputs).logits.squeeze(0)
-    probs = torch.sigmoid(logits).numpy()          # (28,) in model's label order
-
-    # Re-order to match EMOTION_LABELS using model's id2label config
-    id2label = model.config.id2label              # {0: "admiration", ...}
-    ordered  = np.zeros(len(EMOTION_LABELS))
-    for idx, label in id2label.items():
-        if label in EMOTION_LABELS:
-            ordered[EMOTION_LABELS.index(label)] = float(probs[idx])
-    return ordered
+    # Model outputs 28 values in GoEmotions label order — matches EMOTION_LABELS directly
+    return torch.sigmoid(logits).numpy().astype(float)
 
 
 def predict_roberta(text: str)    -> np.ndarray: return _predict_transformer(text, "roberta")
