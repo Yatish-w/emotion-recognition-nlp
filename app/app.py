@@ -291,18 +291,19 @@ def _wellness_message(entries: list) -> str:
 def log_journal_entry(text: str, entries: list):
     if not text.strip():
         fig = _build_journal_plot(entries) if entries else None
-        return entries, fig, _wellness_message(entries), "✏️ Write something before logging."
+        return entries, fig, _wellness_message(entries), "✏️ Write something before logging.", text
 
     scores = predict_classical(text, "lr")
     score_dict = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
     tracked   = {e: score_dict[e] for e in JOURNAL_EMOTIONS}
 
-    entries = (entries + [tracked])[-7:]   # keep last 7, no mutation
+    was_full  = len(entries) >= 7
+    entries   = (entries + [tracked])[-7:]   # keep last 7, no mutation
 
-    fig = _build_journal_plot(entries)
-    msg = _wellness_message(entries)
-    status = f"Entry {len(entries)}/7 logged."
-    return entries, fig, msg, status
+    fig    = _build_journal_plot(entries)
+    msg    = _wellness_message(entries)
+    status = "Journal full — oldest entry replaced." if was_full else f"Entry {len(entries)}/7 logged."
+    return entries, fig, msg, status, ""   # "" clears the text input
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -426,12 +427,12 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
             log_btn.click(
                 fn=log_journal_entry,
                 inputs=[journal_input, journal_state],
-                outputs=[journal_state, journal_plot, wellness_output, journal_status],
+                outputs=[journal_state, journal_plot, wellness_output, journal_status, journal_input],
             )
             journal_input.submit(
                 fn=log_journal_entry,
                 inputs=[journal_input, journal_state],
-                outputs=[journal_state, journal_plot, wellness_output, journal_status],
+                outputs=[journal_state, journal_plot, wellness_output, journal_status, journal_input],
             )
 
 if __name__ == "__main__":
