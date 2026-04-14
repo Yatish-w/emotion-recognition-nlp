@@ -201,9 +201,9 @@ def predict(text: str, model_name: str):
 # Results on GoEmotions test set (5,427 samples)
 RESULTS = [
     # model                micro_f1  macro_f1  hamming
-    ("Logistic Regression", 0.4033,   0.2173,   0.0344),
-    ("LinearSVC",           0.4798,   0.3154,   0.0333),
-    ("XGBoost",             0.4212,   0.3222,   0.0342),
+    ("Logistic Regression", 0.4448,   0.2388,   0.0342),
+    ("LinearSVC",           0.5384,   0.3755,   0.0359),
+    ("XGBoost",             0.2228,   0.2856,   0.2561),
     ("DistilBERT",          0.5665,   0.5197,   0.0392),
     ("BERT",                0.5663,   0.5065,   0.0375),
     ("RoBERTa",             0.5678,   0.5252,   0.0367),
