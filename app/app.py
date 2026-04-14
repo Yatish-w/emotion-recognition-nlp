@@ -16,7 +16,7 @@ EMOTION_LABELS = [
     "relief", "remorse", "sadness", "surprise", "neutral",
 ]
 
-FALLBACK_THRESHOLD  = 0.45  # XGBoost cutoff — raise to reduce over-prediction
+FALLBACK_THRESHOLD  = 0.30  # XGBoost cutoff
 XGB_MAX_LABELS      = 5     # cap XGBoost to at most this many predicted emotions
 LR_MIN_THRESHOLD    = 0.40  # hard floor for LR per-class thresholds
 MIN_TUNED_THRESHOLD = 0.30  # floor for SVM per-class tuned thresholds
@@ -47,7 +47,7 @@ def _load_classical():
     # Upgraded models: balanced class weights + calibrated probabilities
     _classical_cache["lr"]             = joblib.load(os.path.join(base, "logistic_regression_balanced.pkl"))
     _classical_cache["svm"]            = joblib.load(os.path.join(base, "svm_calibrated.pkl"))
-    _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost_balanced.pkl"))
+    _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost.pkl"))
     # Per-class tuned thresholds (LR and SVM only)
     _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),  LR_MIN_THRESHOLD)
     _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_svm.pkl")), MIN_TUNED_THRESHOLD)
@@ -203,7 +203,7 @@ RESULTS = [
     # model                micro_f1  macro_f1  hamming
     ("Logistic Regression", 0.4448,   0.2388,   0.0342),
     ("LinearSVC",           0.5384,   0.3755,   0.0359),
-    ("XGBoost",             0.2228,   0.2856,   0.2561),
+    ("XGBoost",             0.5485,   0.4044,   0.0378),
     ("DistilBERT",          0.5665,   0.5197,   0.0392),
     ("BERT",                0.5663,   0.5065,   0.0375),
     ("RoBERTa",             0.5678,   0.5252,   0.0367),
