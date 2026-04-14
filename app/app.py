@@ -284,8 +284,8 @@ def _wellness_message(entries: list) -> str:
     late  = entries[mid:]
     pos_early = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in early])
     pos_late  = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in late])
-    neg_early = np.mean([(e["sadness"] + e["grief"] + e["fear"]) / 3 for e in early])
-    neg_late  = np.mean([(e["sadness"] + e["grief"] + e["fear"]) / 3 for e in late])
+    neg_early = np.mean([max(e["sadness"], e["grief"], e["fear"], e["anger"], e["disappointment"]) for e in early])
+    neg_late  = np.mean([max(e["sadness"], e["grief"], e["fear"], e["anger"], e["disappointment"]) for e in late])
 
     if pos_late - pos_early > 0.05:
         trend = "📈 **Trend: Improving** — positive emotions are rising across your entries."
@@ -295,12 +295,14 @@ def _wellness_message(entries: list) -> str:
         trend = "➡️ **Trend: Stable** — your mood has been fairly consistent."
 
     # ── Wellness alert ───────────────────────────────────────────────────────
-    low_mood_avg = np.mean([(e["sadness"] + e["grief"] + e["fear"]) / 3 for e in recent])
     positive_avg = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in recent])
+    neg_scores   = {em: float(np.mean([e[em] for e in recent]))
+                    for em in ["sadness", "grief", "fear", "anger", "nervousness", "disappointment"]}
+    dominant_neg = max(neg_scores, key=neg_scores.get)
 
-    if low_mood_avg > 0.5:
-        alert = "⚠️ Your recent entries suggest low mood. Consider talking to someone you trust."
-    elif positive_avg > 0.5:
+    if any(v > 0.35 for v in neg_scores.values()):
+        alert = f"⚠️ Your recent entries suggest low mood (elevated **{dominant_neg}**). Consider talking to someone you trust."
+    elif positive_avg > 0.4:
         alert = "😊 Your recent entries show a positive mood. Keep it up!"
     else:
         alert = "🙂 Your mood appears balanced in recent entries."
