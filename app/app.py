@@ -413,12 +413,12 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
             gr.Markdown(
                 """
                 ### Key Findings
-                - **RoBERTa** achieves the best overall performance — highest Micro F1 (0.5678) and Macro F1 (0.5252)
-                - All three transformer models achieve **~56% Micro F1**, roughly **+8 points** over the best classical model (LinearSVC)
-                - The gap is even larger on Macro F1: transformers score **~0.52 vs ~0.32** — far better on rare emotions
-                - **LinearSVC** is the strongest classical model (Micro F1: 0.4798), outperforming LR and XGBoost
-                - Classical models struggle on low-frequency emotions (grief, nervousness, pride) — transformers handle them significantly better
-                - Threshold tuning gave all models a ~0.026 Macro F1 boost over the default 0.5 cutoff
+                - **RoBERTa** achieves the best overall performance — Micro F1 (0.5678) and Macro F1 (0.5252)
+                - **XGBoost** is the strongest classical model (Micro F1: 0.5485, Macro F1: 0.4044) — outperforms LinearSVC and LR after switching to the unbalanced model with threshold 0.30
+                - All transformer models score **~0.52 Macro F1 vs ~0.40 classical** — significantly better on rare emotions like grief, nervousness, and pride
+                - **Class imbalance** was handled differently per model: LR retrained without class weights + min threshold 0.45; LinearSVC used `class_weight='balanced'` + Platt scaling; XGBoost unbalanced model outperformed the `scale_pos_weight` variant
+                - **Per-class threshold tuning** on the validation set gave ~0.026 Macro F1 improvement over default 0.5 for LR and LinearSVC
+                - `gratitude` (avg F1: 0.86) is the easiest emotion to detect; `disappointment` and `realization` are the hardest (avg F1: ~0.05)
                 """
             )
 
