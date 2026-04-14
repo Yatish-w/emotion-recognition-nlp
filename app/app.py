@@ -392,11 +392,6 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
                 """
             )
 
-            gr.Markdown("### Per-Emotion F1 — Classical ML Models")
-            if os.path.exists(_CHART_PATH):
-                gr.Image(value=_CHART_PATH, label="Per-Emotion F1 Comparison", show_label=False)
-            else:
-                gr.Markdown("_Chart will appear here once the classical_ml notebook has been run._")
 
         # ── Tab 3: Mood Journal ───────────────────────────────────────────────
         with gr.Tab("Mood Journal"):
