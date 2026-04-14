@@ -293,7 +293,7 @@ def log_journal_entry(text: str, entries: list):
         fig = _build_journal_plot(entries) if entries else None
         return entries, fig, _wellness_message(entries), "✏️ Write something before logging.", text
 
-    scores = predict_classical(text, "lr")
+    scores = predict_roberta(text)
     score_dict = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
     tracked   = {e: score_dict[e] for e in JOURNAL_EMOTIONS}
 
