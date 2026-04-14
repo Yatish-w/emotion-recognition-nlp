@@ -268,24 +268,52 @@ def _build_journal_plot(entries: list):
 
 def _wellness_message(entries: list) -> str:
     if len(entries) == 0:
-        return "📊 Keep logging to see your mood trends."
+        return "_Log your first entry to see your wellness summary._"
+    if len(entries) < 3:
+        return f"_Keep going — {3 - len(entries)} more {'entry' if len(entries)==2 else 'entries'} needed for trend analysis._"
 
     recent = entries[-3:]
 
-    low_mood_avg = np.mean([
-        (e["sadness"] + e["grief"] + e["fear"]) / 3
-        for e in recent
-    ])
-    positive_avg = np.mean([
-        (e["joy"] + e["gratitude"]) / 2
-        for e in recent
-    ])
+    # ── Averages across all entries ──────────────────────────────────────────
+    avgs = {e: float(np.mean([en[e] for en in entries])) for e in JOURNAL_EMOTIONS}
+    top3 = sorted(avgs.items(), key=lambda x: x[1], reverse=True)[:3]
+
+    # ── Trend: compare first half vs second half ─────────────────────────────
+    mid   = len(entries) // 2
+    early = entries[:mid]
+    late  = entries[mid:]
+    pos_early = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in early])
+    pos_late  = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in late])
+    neg_early = np.mean([(e["sadness"] + e["grief"] + e["fear"]) / 3 for e in early])
+    neg_late  = np.mean([(e["sadness"] + e["grief"] + e["fear"]) / 3 for e in late])
+
+    if pos_late - pos_early > 0.05:
+        trend = "📈 **Trend: Improving** — positive emotions are rising across your entries."
+    elif neg_late - neg_early > 0.05:
+        trend = "📉 **Trend: Declining** — negative emotions have been increasing recently."
+    else:
+        trend = "➡️ **Trend: Stable** — your mood has been fairly consistent."
+
+    # ── Wellness alert ───────────────────────────────────────────────────────
+    low_mood_avg = np.mean([(e["sadness"] + e["grief"] + e["fear"]) / 3 for e in recent])
+    positive_avg = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in recent])
 
     if low_mood_avg > 0.5:
-        return "⚠️ Your recent entries suggest low mood. Consider talking to someone you trust."
-    if positive_avg > 0.5:
-        return "😊 Your mood looks positive lately!"
-    return "📊 Keep logging to see your mood trends."
+        alert = "⚠️ Your recent entries suggest low mood. Consider talking to someone you trust."
+    elif positive_avg > 0.5:
+        alert = "😊 Your recent entries show a positive mood. Keep it up!"
+    else:
+        alert = "🙂 Your mood appears balanced in recent entries."
+
+    # ── Dominant emotions ────────────────────────────────────────────────────
+    dominant = "  |  ".join(f"**{e.capitalize()}** ({s:.0%})" for e, s in top3)
+
+    return (
+        f"### Mood Summary ({len(entries)} entries)\n\n"
+        f"{trend}\n\n"
+        f"{alert}\n\n"
+        f"**Top emotions across all entries:**\n{dominant}"
+    )
 
 
 def log_journal_entry(text: str, entries: list):
