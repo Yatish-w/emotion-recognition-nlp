@@ -1,12 +1,10 @@
-# Model files (large binaries — upload separately to HuggingFace Spaces)
-*.pkl
+# Large binary model files
+# app/classical_models/*.pkl are tracked via Git LFS (committed to repo)
+# classical_ml/models/*.pkl are training outputs — regenerate by running the notebook
+classical_ml/models/*.pkl
 *.pt
 *.bin
 *.h5
-
-# HuggingFace model directories (Surender's DL models)
-app/dl_models/distilbert_model/
-app/dl_models/roberta_model/
 
 # Python
 __pycache__/
@@ -14,15 +12,13 @@ __pycache__/
 *.pyo
 .ipynb_checkpoints/
 
-# Data cache (HuggingFace datasets)
-~/.cache/huggingface/
+# HuggingFace dataset cache
 .cache/
 
-# OS
+# OS / editor
 .DS_Store
 Thumbs.db
-
-# Env
 .env
 venv/
 .venv/
+.claude/
