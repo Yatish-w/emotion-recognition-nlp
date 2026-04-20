@@ -45,12 +45,12 @@ def _load_classical():
     _classical_cache["tfidf"]          = joblib.load(os.path.join(base, "tfidf_vectorizer.pkl"))
     _classical_cache["mlb"]            = joblib.load(os.path.join(base, "mlb.pkl"))
     # Upgraded models: balanced class weights + calibrated probabilities
-    _classical_cache["lr"]             = joblib.load(os.path.join(base, "logistic_regression_balanced.pkl"))
-    _classical_cache["svm"]            = joblib.load(os.path.join(base, "svm_calibrated.pkl"))
+    _classical_cache["lr"]             = joblib.load(os.path.join(base, "logistic_regression.pkl"))
+    _classical_cache["svm"]            = joblib.load(os.path.join(base, "linearsvc.pkl"))
     _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost.pkl"))
     # Per-class tuned thresholds (LR and SVM only)
-    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),  LR_MIN_THRESHOLD)
-    _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_svm.pkl")), MIN_TUNED_THRESHOLD)
+    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),       LR_MIN_THRESHOLD)
+    _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_linearsvc.pkl")), MIN_TUNED_THRESHOLD)
     return _classical_cache
 
 
