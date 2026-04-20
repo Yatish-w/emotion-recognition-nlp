@@ -17,7 +17,6 @@ EMOTION_LABELS = [
 ]
 
 FALLBACK_THRESHOLD  = 0.30  # XGBoost cutoff
-XGB_MAX_LABELS      = 5     # cap XGBoost to at most this many predicted emotions
 LR_MIN_THRESHOLD    = 0.40  # hard floor for LR per-class thresholds
 MIN_TUNED_THRESHOLD = 0.30  # floor for SVM per-class tuned thresholds
 
@@ -184,10 +183,6 @@ def predict(text: str, model_name: str):
         above = dict(sorted(label_scores.items(), key=lambda x: x[1], reverse=True)[:3])
 
     above = dict(sorted(above.items(), key=lambda x: x[1], reverse=True))
-
-    # Cap XGBoost to XGB_MAX_LABELS to prevent over-prediction
-    if model_name == "XGBoost":
-        above = dict(list(above.items())[:XGB_MAX_LABELS])
 
     above = {k: float(np.clip(v, 0.0, 1.0)) for k, v in above.items()}
     predicted_str = ", ".join(f"**{k}**" for k in above)
