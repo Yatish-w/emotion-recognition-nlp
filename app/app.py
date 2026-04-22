@@ -335,29 +335,38 @@ _CHART_PATH = os.path.join(os.path.dirname(__file__), "classical_models", "per_e
 # MOOD JOURNAL
 # ===============================================================================
 
-JOURNAL_EMOTIONS = ["joy", "gratitude", "sadness", "grief", "fear", "nervousness", "anger", "disappointment"]
-
-_EMOTION_COLORS = {
-    "joy":            "#22c55e",
-    "gratitude":      "#eab308",
-    "sadness":        "#6366f1",
-    "grief":          "#7c3aed",
-    "fear":           "#dc2626",
-    "nervousness":    "#f97316",
-    "anger":          "#ef4444",
-    "disappointment": "#64748b",
+_POSITIVE_EMOTIONS = {
+    "admiration", "amusement", "approval", "caring", "desire",
+    "excitement", "gratitude", "joy", "love", "optimism", "pride", "relief",
 }
+_NEGATIVE_EMOTIONS = {
+    "anger", "annoyance", "disappointment", "disapproval", "disgust",
+    "embarrassment", "fear", "grief", "nervousness", "remorse", "sadness",
+}
+
+_JOURNAL_PALETTE = [
+    "#22c55e", "#eab308", "#6366f1", "#dc2626", "#f97316",
+    "#0ea5e9", "#7c3aed", "#ec4899",
+]
+
+
+def _top3_emotions(entry: dict) -> list[str]:
+    return sorted(entry, key=lambda k: entry[k], reverse=True)[:3]
 
 
 def _build_journal_plot(entries: list):
-    """Build a matplotlib line chart of tracked emotions across logged entries."""
+    from collections import Counter
+    # Collect all top-3 emotions across entries, ranked by total appearances
+    counter = Counter(e for entry in entries for e in _top3_emotions(entry))
+    plot_emotions = [em for em, _ in counter.most_common(8)]
+
     fig, ax = plt.subplots(figsize=(8, 4))
     xs = list(range(1, len(entries) + 1))
 
-    for emotion in JOURNAL_EMOTIONS:
-        ys = [e[emotion] for e in entries]
+    for idx, emotion in enumerate(plot_emotions):
+        ys = [e.get(emotion, 0.0) for e in entries]
         ax.plot(xs, ys, marker="o", linewidth=2, markersize=5,
-                label=emotion.capitalize(), color=_EMOTION_COLORS[emotion])
+                label=emotion.capitalize(), color=_JOURNAL_PALETTE[idx % len(_JOURNAL_PALETTE)])
 
     ax.set_xlim(0.5, max(7, len(entries)) + 0.5)
     ax.set_ylim(0, 1)
@@ -379,18 +388,19 @@ def _wellness_message(entries: list) -> str:
 
     recent = entries[-3:]
 
-    # -- Averages across all entries ------------------------------------------
-    avgs = {e: float(np.mean([en[e] for en in entries])) for e in JOURNAL_EMOTIONS}
+    # -- Average score per emotion across all entries -------------------------
+    avgs = {em: float(np.mean([e.get(em, 0.0) for e in entries])) for em in EMOTION_LABELS}
     top3 = sorted(avgs.items(), key=lambda x: x[1], reverse=True)[:3]
 
-    # -- Trend: compare first half vs second half -----------------------------
-    mid   = len(entries) // 2
-    early = entries[:mid]
-    late  = entries[mid:]
-    pos_early = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in early])
-    pos_late  = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in late])
-    neg_early = np.mean([max(e["sadness"], e["grief"], e["fear"], e["anger"], e["disappointment"]) for e in early])
-    neg_late  = np.mean([max(e["sadness"], e["grief"], e["fear"], e["anger"], e["disappointment"]) for e in late])
+    # -- Trend: positive vs negative score, first half vs second half ---------
+    def pos_score(e): return max((e.get(em, 0.0) for em in _POSITIVE_EMOTIONS), default=0.0)
+    def neg_score(e): return max((e.get(em, 0.0) for em in _NEGATIVE_EMOTIONS), default=0.0)
+
+    mid        = len(entries) // 2
+    pos_early  = float(np.mean([pos_score(e) for e in entries[:mid]]))
+    pos_late   = float(np.mean([pos_score(e) for e in entries[mid:]]))
+    neg_early  = float(np.mean([neg_score(e) for e in entries[:mid]]))
+    neg_late   = float(np.mean([neg_score(e) for e in entries[mid:]]))
 
     if pos_late - pos_early > 0.05:
         trend = "📈 **Trend: Improving** - positive emotions are rising across your entries."
@@ -400,19 +410,17 @@ def _wellness_message(entries: list) -> str:
         trend = "➡️ **Trend: Stable** - your mood has been fairly consistent."
 
     # -- Wellness alert -------------------------------------------------------
-    positive_avg = np.mean([(e["joy"] + e["gratitude"]) / 2 for e in recent])
-    neg_scores   = {em: float(np.mean([e[em] for e in recent]))
-                    for em in ["sadness", "grief", "fear", "anger", "nervousness", "disappointment"]}
-    dominant_neg = max(neg_scores, key=neg_scores.get)
+    recent_neg = {em: float(np.mean([e.get(em, 0.0) for e in recent])) for em in _NEGATIVE_EMOTIONS}
+    recent_pos = float(np.mean([pos_score(e) for e in recent]))
+    dominant_neg = max(recent_neg, key=recent_neg.get)
 
-    if any(v > 0.35 for v in neg_scores.values()):
+    if any(v > 0.35 for v in recent_neg.values()):
         alert = f"[!] Your recent entries suggest low mood (elevated **{dominant_neg}**). Consider talking to someone you trust."
-    elif positive_avg > 0.4:
+    elif recent_pos > 0.4:
         alert = "😊 Your recent entries show a positive mood. Keep it up!"
     else:
         alert = "🙂 Your mood appears balanced in recent entries."
 
-    # -- Dominant emotions ----------------------------------------------------
     dominant = "  |  ".join(f"**{e.capitalize()}** ({s:.0%})" for e, s in top3)
 
     return (
@@ -428,17 +436,16 @@ def log_journal_entry(text: str, entries: list):
         fig = _build_journal_plot(entries) if entries else None
         return entries, fig, _wellness_message(entries), "✏️ Write something before logging.", text
 
-    scores = predict_roberta(text)
-    score_dict = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
-    tracked   = {e: score_dict[e] for e in JOURNAL_EMOTIONS}
+    scores    = predict_roberta(text)
+    entry     = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
 
     was_full  = len(entries) >= 7
-    entries   = (entries + [tracked])[-7:]   # keep last 7, no mutation
+    entries   = (entries + [entry])[-7:]
 
     fig    = _build_journal_plot(entries)
     msg    = _wellness_message(entries)
     status = "Journal full - oldest entry replaced." if was_full else f"Entry {len(entries)}/7 logged."
-    return entries, fig, msg, status, ""   # "" clears the text input
+    return entries, fig, msg, status, ""
 
 
 # ===============================================================================
