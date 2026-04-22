@@ -2,7 +2,7 @@
 # app/classical_models/*.pkl are tracked via Git LFS (committed to repo)
 # classical_ml/models/*.pkl are training outputs — regenerate by running the notebook
 classical_ml/models/*.pkl
-*.pt
+# *.pt files are tracked via Git LFS (see .gitattributes)
 *.bin
 *.h5
 
