@@ -275,27 +275,22 @@ def predict(text: str, model_name: str):
     except FileNotFoundError as e:
         return {}, f"[!] Model files not found: {e}"
 
-    label_scores = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
+    label_scores = {EMOTION_LABELS[i]: float(np.clip(scores[i], 0.0, 1.0)) for i in range(len(EMOTION_LABELS))}
 
-    # LR/SVM: sigmoid-normalised scores - positive when score > 0.5 (ratio >= 1.0)
-    # XGBoost: raw probabilities vs FALLBACK_THRESHOLD
-    # DL transformers: raw sigmoid probabilities vs per-model threshold
     if model_name in ("Logistic Regression", "LinearSVC", "BiLSTM", "CNN-LSTM"):
         cutoff = 0.5
     elif model_name in _DL_THRESHOLD:
         cutoff = _DL_THRESHOLD[model_name]
     else:
         cutoff = FALLBACK_THRESHOLD
-    above = {k: v for k, v in label_scores.items() if v >= cutoff}
-    if not above:
-        # Nothing crossed threshold - show top 3 anyway
-        above = dict(sorted(label_scores.items(), key=lambda x: x[1], reverse=True)[:3])
 
-    above = dict(sorted(above.items(), key=lambda x: x[1], reverse=True))
+    detected = sorted([k for k, v in label_scores.items() if v >= cutoff], key=lambda k: label_scores[k], reverse=True)
+    if not detected:
+        detected = sorted(label_scores, key=lambda k: label_scores[k], reverse=True)[:3]
 
-    above = {k: float(np.clip(v, 0.0, 1.0)) for k, v in above.items()}
-    predicted_str = ", ".join(f"**{k}**" for k in above)
-    return above, f"Detected: {predicted_str}"
+    all_scores = dict(sorted(label_scores.items(), key=lambda x: x[1], reverse=True))
+    predicted_str = ", ".join(f"**{k}**" for k in detected)
+    return all_scores, f"Detected: {predicted_str}"
 
 
 # ===============================================================================
@@ -451,13 +446,14 @@ def log_journal_entry(text: str, entries: list):
 # ===============================================================================
 
 EXAMPLES = [
-    ["I just got promoted at work, this is the best day ever!", "LinearSVC"],
+    ["I finally passed my exam after months of hard work, I can't believe it!", "Logistic Regression"],
     ["I'm so frustrated with this situation, nothing ever works out.", "LinearSVC"],
-    ["Thank you so much for helping me, I really appreciate it.", "LinearSVC"],
-    ["I can't believe they would do something like that, it's disgusting.", "XGBoost"],
-    ["I'm not sure what to think about this whole situation.", "Logistic Regression"],
-    ["This is so funny I can't stop laughing!", "RoBERTa"],
-    ["I'm really scared about what might happen next.", "DistilBERT"],
+    ["I can't believe they would do something like that, it's absolutely disgusting.", "XGBoost"],
+    ["Seeing my family after so long made me cry tears of joy.", "BiLSTM"],
+    ["I'm nervous about tomorrow's presentation but I think I've prepared enough.", "CNN-LSTM"],
+    ["This is so funny I can't stop laughing, my sides hurt!", "DistilBERT"],
+    ["I'm really scared about what might happen next, I feel so helpless.", "BERT"],
+    ["Thank you so much for everything, I truly appreciate your kindness and support.", "RoBERTa"],
 ]
 
 _theme = gr.themes.Soft().set(
@@ -492,8 +488,8 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
 
                 with gr.Column(scale=2):
                     label_output = gr.Label(
-                        label="Emotion Scores (top predictions)",
-                        num_top_classes=10,
+                        label="Emotion Scores (all 28 emotions)",
+                        num_top_classes=28,
                     )
 
             submit_btn.click(
