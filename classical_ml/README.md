@@ -4,7 +4,7 @@ TF-IDF + OneVsRest classifiers trained on GoEmotions (28-label multi-label class
 
 ## Files
 
-- `emotion_classical.ipynb` — full pipeline: data loading, label distribution, text-length analysis, preprocessing, model training, class-imbalance handling, threshold tuning, comprehensive evaluation (Table XI: Micro-F1 / Subset Acc / Hamming Acc / TP/FP/FN/TN), per-class P/R/F1, error analysis
+- `emotion_classical.ipynb` — full pipeline: data loading, label distribution, text-length analysis, preprocessing, model training, class-imbalance handling, threshold tuning, comprehensive evaluation (Micro-F1 / Subset Acc / Hamming Acc / TP/FP/FN/TN), per-class P/R/F1, error analysis
 
 ## Models Trained
 
