@@ -526,12 +526,13 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
             gr.Markdown(
                 """
                 ### Key Findings
-                - **RoBERTa** achieves the best overall performance - Micro F1 (0.5678) and Macro F1 (0.5252)
-                - **XGBoost** is the strongest classical model (Micro F1: 0.5485, Macro F1: 0.4044) - outperforms LinearSVC and LR after switching to the unbalanced model with threshold 0.30
-                - All transformer models score **~0.52 Macro F1 vs ~0.40 classical** - significantly better on rare emotions like grief, nervousness, and pride
-                - **Class imbalance** was handled differently per model: LR retrained without class weights + min threshold 0.45; LinearSVC used `class_weight='balanced'` + Platt scaling; XGBoost unbalanced model outperformed the `scale_pos_weight` variant
-                - **Per-class threshold tuning** on the validation set gave ~0.026 Macro F1 improvement over default 0.5 for LR and LinearSVC
-                - `gratitude` (avg F1: 0.86) is the easiest emotion to detect; `disappointment` and `realization` are the hardest (avg F1: ~0.05)
+                - **RoBERTa** achieves the best overall performance (Micro F1: 0.5678, Macro F1: 0.5252); all three transformers cluster within 0.002 Micro F1 of each other, suggesting marginal returns from larger models on this task
+                - **XGBoost** is the strongest classical model (Micro F1: 0.5485) and comes surprisingly close to transformers on frequency-weighted prediction — the gap only widens on Macro F1 (0.4044 vs ~0.52), where rare emotion classes matter
+                - **BiLSTM and CNN-LSTM bridge the gap**: both outperform classical ML on Macro F1 (0.4548 / 0.4428) while staying below transformers, confirming that sequence modeling over bag-of-words helps even without pre-training
+                - **Logistic Regression is the weakest** (Macro F1: 0.2388) — it struggles most with rare emotion classes despite class-weight balancing and per-class threshold tuning, showing the limits of a linear model on a 28-label imbalanced task
+                - **Hamming Loss is low across all models** (0.034–0.047), meaning individual label predictions are mostly correct; the harder challenge is getting the full label set right per sample (exact match / Subset Accuracy)
+                - **Class imbalance handling**: LR used no class weights + min threshold 0.45; LinearSVC used `class_weight='balanced'` + Platt calibration + per-class thresholds (min 0.30); XGBoost used per-label `scale_pos_weight`
+                - `gratitude` is the easiest emotion to detect (high frequency, distinctive vocabulary); `grief`, `nervousness`, and `pride` are the hardest due to severe class imbalance (fewer than 200 training examples each)
                 """
             )
 
