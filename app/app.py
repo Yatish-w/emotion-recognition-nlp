@@ -9,7 +9,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# -- Emotion labels (GoEmotions simplified, 28 classes) -----------------------
 EMOTION_LABELS = [
     "admiration", "amusement", "anger", "annoyance", "approval", "caring",
     "confusion", "curiosity", "desire", "disappointment", "disapproval",
@@ -19,11 +18,11 @@ EMOTION_LABELS = [
 ]
 
 FALLBACK_THRESHOLD  = 0.30  # XGBoost cutoff
-LR_MIN_THRESHOLD    = 0.40  # hard floor for LR per-class thresholds
-MIN_TUNED_THRESHOLD = 0.30  # floor for SVM per-class tuned thresholds
+LR_MIN_THRESHOLD    = 0.40  # floor for LR per-class thresholds
+MIN_TUNED_THRESHOLD = 0.30  # floor for SVM per-class thresholds
 
-# -- Text cleaning - must match training preprocessing exactly -----------------
 def clean_text(text: str) -> str:
+    # must match preprocessing used during training
     text = text.lower()
     text = re.sub(r"http\S+|www\S+", "", text)
     text = re.sub(r"[^a-z\s]", " ", text)
@@ -31,74 +30,56 @@ def clean_text(text: str) -> str:
     return text
 
 
-# ===============================================================================
-# CLASSICAL ML - model loading & prediction
-# ===============================================================================
+# Classical ML
 
 _classical_cache = {}
 
 def _load_classical():
-    """Lazy-load classical ML artefacts once, then cache."""
     if _classical_cache:
         return _classical_cache
-    _dir = os.path.dirname(__file__)
-    base = os.path.join(_dir, "models", "classical")
+    base = os.path.join(os.path.dirname(__file__), "models", "classical")
     _classical_cache["tfidf"]          = joblib.load(os.path.join(base, "tfidf_vectorizer.pkl"))
     _classical_cache["mlb"]            = joblib.load(os.path.join(base, "mlb.pkl"))
-    # Upgraded models: balanced class weights + calibrated probabilities
     _classical_cache["lr"]             = joblib.load(os.path.join(base, "logistic_regression.pkl"))
     _classical_cache["svm"]            = joblib.load(os.path.join(base, "linearsvc.pkl"))
     _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost.pkl"))
-    # Per-class tuned thresholds (LR and SVM only)
-    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")),       LR_MIN_THRESHOLD)
+    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")), LR_MIN_THRESHOLD)
     _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_linearsvc.pkl")), MIN_TUNED_THRESHOLD)
     return _classical_cache
 
 
 def predict_classical(text: str, model_key: str) -> np.ndarray:
-    """
-    Returns a probability array of shape (28,) using the best available model:
-    - LR:  balanced class weights + per-class tuned thresholds
-    - SVM: balanced + Platt-calibrated probabilities + per-class tuned thresholds
-    - XGB: balanced scale_pos_weight (no threshold tuning - uses FALLBACK_THRESHOLD)
-    """
     cache = _load_classical()
     X     = cache["tfidf"].transform([clean_text(text)])
 
     if model_key == "lr":
-        proba      = cache["lr"].predict_proba(X)[0]          # (28,)
+        proba      = cache["lr"].predict_proba(X)[0]
         thresholds = cache["thresholds_lr"]
-        # Sigmoid normalization: sigmoid(ratio - 1) maps scores to (0, 1).
-        # ratio >= 1.0 (i.e. proba >= threshold) -> display score > 0.5.
-        # Avoids the raw clip-to-1.0 problem that made everything show as 100%.
+        # sigmoid(ratio - 1) keeps scores in (0,1) and puts the decision boundary at 0.5
         ratio  = proba / np.maximum(thresholds, 1e-6)
         scores = 1.0 / (1.0 + np.exp(-(ratio - 1.0)))
     elif model_key == "svm":
-        proba      = cache["svm"].predict_proba(X)[0]         # (28,) - calibrated
+        proba      = cache["svm"].predict_proba(X)[0]
         thresholds = cache["thresholds_svm"]
         scores = proba / np.maximum(thresholds, 1e-6)
     elif model_key == "xgb":
-        scores = cache["xgb"].predict_proba(X)[0]             # (28,)
+        scores = cache["xgb"].predict_proba(X)[0]
     else:
-        raise ValueError(f"Unknown classical model key: {model_key}")
+        raise ValueError(f"Unknown model key: {model_key}")
 
     return scores.astype(float)
 
 
-# ===============================================================================
-# DEEP LEARNING - Surender's fine-tuned transformers (loaded from HF Hub)
-# ===============================================================================
+# Transformers (loaded from HuggingFace Hub)
 
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
-# LSTM model class lives next to app.py
 sys.path.insert(0, os.path.dirname(__file__))
-from lstm_model import BiLSTMClassifier  # noqa: E402
+from lstm_model import BiLSTMClassifier, CNNLSTMClassifier
 
 _dl_cache = {}
 
-# HF Hub repo IDs for each DL model
 _DL_REPOS = {
     "roberta":    "donutglaze/emotion-e6-roberta",
     "distilbert": "donutglaze/emotion-e7-distilbert",
@@ -106,9 +87,8 @@ _DL_REPOS = {
 }
 
 def _load_dl(key: str):
-    """Lazy-load tokenizer + model from HF Hub, cache after first load."""
     if key not in _dl_cache:
-        repo = _DL_REPOS[key]
+        repo  = _DL_REPOS[key]
         tok   = AutoTokenizer.from_pretrained(repo)
         model = AutoModelForSequenceClassification.from_pretrained(repo)
         model.eval()
@@ -117,12 +97,10 @@ def _load_dl(key: str):
 
 
 def _predict_transformer(text: str, key: str) -> np.ndarray:
-    """Shared inference logic for all transformer models."""
     tok, model = _load_dl(key)
     inputs = tok(text, truncation=True, max_length=128, return_tensors="pt")
     with torch.no_grad():
         logits = model(**inputs).logits.squeeze(0)
-    # Model outputs 28 values in GoEmotions label order - matches EMOTION_LABELS directly
     return torch.sigmoid(logits).numpy().astype(float)
 
 
@@ -131,17 +109,13 @@ def predict_distilbert(text: str) -> np.ndarray: return _predict_transformer(tex
 def predict_bert(text: str)       -> np.ndarray: return _predict_transformer(text, "bert")
 
 
-# ===============================================================================
-# LSTM - locally trained BiLSTM (run deep_learning/train_lstm.py first)
-# ===============================================================================
+# BiLSTM
 
 _lstm_cache: dict = {}
-_LSTM_MAX_LEN = 128
 _LSTM_THRESHOLD = 0.40
 
 
 def _load_lstm():
-    """Lazy-load BiLSTM model + vocab + thresholds from app/lstm_model/."""
     if _lstm_cache:
         return _lstm_cache["model"], _lstm_cache["vocab"], _lstm_cache["thresholds"]
     model_dir  = os.path.join(os.path.dirname(__file__), "models", "lstm")
@@ -150,8 +124,8 @@ def _load_lstm():
     thr_path   = os.path.join(model_dir, "thresholds_lstm.pkl")
     if not os.path.isfile(ckpt_path):
         raise FileNotFoundError(
-            f"LSTM checkpoint not found at {ckpt_path}. "
-            "Train the model first by running deep_learning/lstm_training.ipynb"
+            f"BiLSTM checkpoint not found at {ckpt_path}. "
+            "Run deep_learning/lstm_training.ipynb first."
         )
     ckpt = torch.load(ckpt_path, map_location="cpu")
     model = BiLSTMClassifier(**ckpt["config"])
@@ -186,17 +160,12 @@ def predict_lstm(text: str) -> np.ndarray:
     return _ratio_scores(torch.sigmoid(logits).numpy().astype(float), thresholds)
 
 
-# ===============================================================================
-# CNN-LSTM - locally trained (run deep_learning/cnn_lstm_training.ipynb first)
-# ===============================================================================
-
-from lstm_model import CNNLSTMClassifier  # noqa: E402
+# CNN-LSTM
 
 _cnn_lstm_cache: dict = {}
 
 
 def _load_cnn_lstm():
-    """Lazy-load CNN-LSTM model + vocab + thresholds from app/cnn_lstm_model/."""
     if _cnn_lstm_cache:
         return _cnn_lstm_cache["model"], _cnn_lstm_cache["vocab"], _cnn_lstm_cache["thresholds"]
     model_dir  = os.path.join(os.path.dirname(__file__), "models", "cnn_lstm")
@@ -206,7 +175,7 @@ def _load_cnn_lstm():
     if not os.path.isfile(ckpt_path):
         raise FileNotFoundError(
             f"CNN-LSTM checkpoint not found at {ckpt_path}. "
-            "Train the model first by running deep_learning/cnn_lstm_training.ipynb"
+            "Run deep_learning/cnn_lstm_training.ipynb first."
         )
     ckpt = torch.load(ckpt_path, map_location="cpu")
     model = CNNLSTMClassifier(**ckpt["config"])
@@ -228,9 +197,7 @@ def predict_cnn_lstm(text: str) -> np.ndarray:
     return _ratio_scores(torch.sigmoid(logits).numpy().astype(float), thresholds)
 
 
-# ===============================================================================
-# UNIFIED PREDICT - called by Gradio
-# ===============================================================================
+# Prediction
 
 MODEL_OPTIONS = [
     "Logistic Regression",
@@ -243,7 +210,6 @@ MODEL_OPTIONS = [
     "RoBERTa",
 ]
 
-# Per-model prediction threshold (DL models use fixed thresholds from training)
 _DL_THRESHOLD = {
     "RoBERTa":    0.80,
     "DistilBERT": 0.70,
@@ -293,12 +259,7 @@ def predict(text: str, model_name: str):
     return all_scores, f"Detected: {predicted_str}"
 
 
-# ===============================================================================
-# ANALYSIS DATA
-# ===============================================================================
-
-# Results on GoEmotions test set (5,427 samples)
-# BiLSTM metrics are filled in after training (run deep_learning/train_lstm.py)
+# Test set results — GoEmotions (5,427 samples)
 RESULTS = [
     # model                micro_f1  macro_f1  hamming
     ("Logistic Regression", 0.4448,   0.2388,   0.0342),
@@ -317,7 +278,7 @@ def _fmt(v):
 def _row(m, mi, ma, h):
     is_classical = m in ("Logistic Regression", "LinearSVC", "XGBoost")
     model_type   = "Classical ML" if is_classical else "Deep Learning"
-    known = [r for r in RESULTS if r[1] is not None]
+    known      = [r for r in RESULTS if r[1] is not None]
     best_micro = max(r[1] for r in known) if known else None
     best_macro = max(r[2] for r in known) if known else None
     mi_str = (f"**{_fmt(mi)}**" if mi == best_micro else _fmt(mi)) if mi is not None else "—"
@@ -328,9 +289,8 @@ def _row(m, mi, ma, h):
 METRICS_MD = "| Model | Type | Micro F1 | Macro F1 | Hamming Loss |\n|---|---|---|---|---|\n" + \
     "\n".join(_row(*r) for r in RESULTS)
 
-# ===============================================================================
-# MOOD JOURNAL
-# ===============================================================================
+
+# Mood Journal
 
 _POSITIVE_EMOTIONS = {
     "admiration", "amusement", "approval", "caring", "desire",
@@ -353,7 +313,6 @@ def _top3_emotions(entry: dict) -> list[str]:
 
 def _build_journal_plot(entries: list):
     from collections import Counter
-    # Collect all top-3 emotions across entries, ranked by total appearances
     counter = Counter(e for entry in entries for e in _top3_emotions(entry))
     plot_emotions = [em for em, _ in counter.most_common(8)]
 
@@ -385,19 +344,17 @@ def _wellness_message(entries: list) -> str:
 
     recent = entries[-3:]
 
-    # -- Average score per emotion across all entries -------------------------
     avgs = {em: float(np.mean([e.get(em, 0.0) for e in entries])) for em in EMOTION_LABELS}
     top3 = sorted(avgs.items(), key=lambda x: x[1], reverse=True)[:3]
 
-    # -- Trend: positive vs negative score, first half vs second half ---------
     def pos_score(e): return max((e.get(em, 0.0) for em in _POSITIVE_EMOTIONS), default=0.0)
     def neg_score(e): return max((e.get(em, 0.0) for em in _NEGATIVE_EMOTIONS), default=0.0)
 
-    mid        = len(entries) // 2
-    pos_early  = float(np.mean([pos_score(e) for e in entries[:mid]]))
-    pos_late   = float(np.mean([pos_score(e) for e in entries[mid:]]))
-    neg_early  = float(np.mean([neg_score(e) for e in entries[:mid]]))
-    neg_late   = float(np.mean([neg_score(e) for e in entries[mid:]]))
+    mid       = len(entries) // 2
+    pos_early = float(np.mean([pos_score(e) for e in entries[:mid]]))
+    pos_late  = float(np.mean([pos_score(e) for e in entries[mid:]]))
+    neg_early = float(np.mean([neg_score(e) for e in entries[:mid]]))
+    neg_late  = float(np.mean([neg_score(e) for e in entries[mid:]]))
 
     if pos_late - pos_early > 0.05:
         trend = "📈 **Trend: Improving** - positive emotions are rising across your entries."
@@ -406,7 +363,6 @@ def _wellness_message(entries: list) -> str:
     else:
         trend = "➡️ **Trend: Stable** - your mood has been fairly consistent."
 
-    # -- Wellness alert -------------------------------------------------------
     recent_neg = {em: float(np.mean([e.get(em, 0.0) for e in recent])) for em in _NEGATIVE_EMOTIONS}
     recent_pos = float(np.mean([pos_score(e) for e in recent]))
     dominant_neg = max(recent_neg, key=recent_neg.get)
@@ -433,11 +389,11 @@ def log_journal_entry(text: str, entries: list):
         fig = _build_journal_plot(entries) if entries else None
         return entries, fig, _wellness_message(entries), "✏️ Write something before logging.", text
 
-    scores    = predict_roberta(text)
-    entry     = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
+    scores  = predict_roberta(text)
+    entry   = {EMOTION_LABELS[i]: float(scores[i]) for i in range(len(EMOTION_LABELS))}
 
-    was_full  = len(entries) >= 7
-    entries   = (entries + [entry])[-7:]
+    was_full = len(entries) >= 7
+    entries  = (entries + [entry])[-7:]
 
     fig    = _build_journal_plot(entries)
     msg    = _wellness_message(entries)
@@ -445,9 +401,7 @@ def log_journal_entry(text: str, entries: list):
     return entries, fig, msg, status, ""
 
 
-# ===============================================================================
-# GRADIO UI
-# ===============================================================================
+# Gradio UI
 
 EXAMPLES = [
     ["I finally passed my exam after months of hard work, I can't believe it!", "Logistic Regression"],
@@ -471,7 +425,6 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
 
     with gr.Tabs():
 
-        # -- Tab 1: Predict ----------------------------------------------------
         with gr.Tab("Predict"):
             with gr.Row():
                 with gr.Column(scale=3):
@@ -516,7 +469,6 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
                 label="Try these examples",
             )
 
-        # -- Tab 2: Model Analysis ---------------------------------------------
         with gr.Tab("Model Analysis"):
             gr.Markdown("## Test Set Performance - GoEmotions (5,427 samples)")
             gr.Markdown(METRICS_MD)
@@ -533,8 +485,6 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
                 """
             )
 
-
-        # -- Tab 3: Mood Journal -----------------------------------------------
         with gr.Tab("Mood Journal"):
             gr.Markdown(
                 """

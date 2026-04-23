@@ -23,21 +23,32 @@ Multi-label emotion classification on the [GoEmotions](https://huggingface.co/da
 ```
 emotion-recognition-nlp/
 ├── app/
-│   ├── app.py                  # Gradio app (main entry point)
-│   ├── requirements.txt        # Python dependencies
-│   └── classical_models/       # Trained classical ML model files
-│       ├── tfidf_vectorizer.pkl
-│       ├── mlb.pkl
-│       ├── logistic_regression_balanced.pkl
-│       ├── svm_calibrated.pkl
-│       ├── xgboost.pkl
-│       ├── thresholds_lr.pkl
-│       └── thresholds_svm.pkl
+│   ├── app.py                      # Gradio app (main entry point)
+│   ├── lstm_model.py               # BiLSTMClassifier and CNNLSTMClassifier definitions
+│   ├── requirements.txt
+│   └── models/
+│       ├── classical/              # Classical ML artefacts
+│       │   ├── tfidf_vectorizer.pkl
+│       │   ├── mlb.pkl
+│       │   ├── logistic_regression.pkl
+│       │   ├── linearsvc.pkl
+│       │   ├── xgboost.pkl
+│       │   ├── thresholds_lr.pkl
+│       │   └── thresholds_linearsvc.pkl
+│       ├── lstm/                   # BiLSTM weights + vocab
+│       │   ├── lstm_model.pt
+│       │   ├── vocab.pkl
+│       │   └── thresholds_lstm.pkl
+│       └── cnn_lstm/               # CNN-LSTM weights + vocab
+│           ├── cnn_lstm_model.pt
+│           ├── vocab.pkl
+│           └── thresholds_cnn_lstm.pkl
 ├── classical_ml/
-│   ├── emotion_classical.ipynb # Classical ML training notebook (Yatish)
-│   └── retrain_lr.py           # Script to retrain Logistic Regression
-├── deep_learning/              # DL training notebooks (Surender)
-├── requirements.txt            # Root requirements (used by HF Spaces)
+│   ├── emotion_classical.ipynb     # Classical ML training notebook (Yatish)
+│   ├── models/                     # Saved PKL files (regenerate by running notebook)
+│   └── charts/                     # Training plots and evaluation figures
+├── deep_learning/                  # DL training notebooks (Surender)
+├── requirements.txt                # Root requirements (used by HF Spaces)
 └── README.md
 ```
 
@@ -50,11 +61,13 @@ emotion-recognition-nlp/
 | Logistic Regression | Classical ML | 0.4448 | 0.2388 |
 | LinearSVC | Classical ML | 0.5384 | 0.3755 |
 | XGBoost | Classical ML | 0.5485 | 0.4044 |
+| BiLSTM | Deep Learning | 0.5415 | 0.4548 |
+| CNN-LSTM | Deep Learning | 0.5371 | 0.4428 |
 | DistilBERT | Deep Learning | 0.5665 | 0.5197 |
 | BERT | Deep Learning | 0.5663 | 0.5065 |
 | RoBERTa | Deep Learning | 0.5678 | 0.5252 |
 
-Classical ML by Yatish · Deep Learning by Surender ([donutglaze](https://huggingface.co/donutglaze))
+Classical ML by Yatish · Deep Learning (BiLSTM, CNN-LSTM, Transformers) by Surender ([donutglaze](https://huggingface.co/donutglaze))
 
 ---
 
@@ -69,4 +82,4 @@ python app/app.py
 
 Then open http://localhost:7860 in your browser.
 
-> **Note:** Deep Learning models (RoBERTa, DistilBERT, BERT) download automatically from HuggingFace Hub on first use (~300MB each). Classical ML models are included in the repo under `app/classical_models/`.
+> **Note:** Transformer models (RoBERTa, DistilBERT, BERT) download automatically from HuggingFace Hub on first use (~300MB each). Classical ML and custom DL models are included in the repo under `app/models/`.
