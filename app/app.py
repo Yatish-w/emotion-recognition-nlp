@@ -542,7 +542,7 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
             gr.Markdown(
                 """
                 ## Mood Journal
-                Write a short entry about how you're feeling. We'll track your emotional trends over time (up to 7 entries per session).
+                Write a short entry about how you're feeling. We'll analyse your emotions and show trends across your last 7 entries.
                 """
             )
 
