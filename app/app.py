@@ -73,10 +73,44 @@ def predict_classical(text: str, model_key: str) -> np.ndarray:
 # Transformers (loaded from HuggingFace Hub)
 
 import torch
+import torch.nn as nn
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
-sys.path.insert(0, os.path.dirname(__file__))
-from lstm_model import BiLSTMClassifier, CNNLSTMClassifier
+
+class BiLSTMClassifier(nn.Module):
+    def __init__(self, vocab_size, embed_dim, hidden_dim, num_layers, num_classes, pad_idx, dropout=0.3):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.lstm = nn.LSTM(embed_dim, hidden_dim, num_layers=num_layers, batch_first=True,
+                            bidirectional=True, dropout=dropout if num_layers > 1 else 0.0)
+        self.attn    = nn.Linear(hidden_dim * 2, 1)
+        self.dropout = nn.Dropout(dropout)
+        self.fc      = nn.Linear(hidden_dim * 2, num_classes)
+
+    def forward(self, x):
+        emb     = self.dropout(self.embedding(x))
+        out, _  = self.lstm(emb)
+        weights = torch.softmax(self.attn(out).squeeze(-1), dim=1).unsqueeze(-1)
+        return self.fc(self.dropout((out * weights).sum(dim=1)))
+
+
+class CNNLSTMClassifier(nn.Module):
+    def __init__(self, vocab_size, embed_dim, num_filters, hidden_dim, num_layers, num_classes, pad_idx, dropout=0.3):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.conv    = nn.Conv1d(embed_dim, num_filters, kernel_size=3, padding=1)
+        self.lstm    = nn.LSTM(num_filters, hidden_dim, num_layers=num_layers, batch_first=True,
+                               bidirectional=True, dropout=dropout if num_layers > 1 else 0.0)
+        self.attn    = nn.Linear(hidden_dim * 2, 1)
+        self.dropout = nn.Dropout(dropout)
+        self.fc      = nn.Linear(hidden_dim * 2, num_classes)
+
+    def forward(self, x):
+        emb     = self.dropout(self.embedding(x))
+        lstm_in = self.dropout(torch.relu(self.conv(emb.permute(0, 2, 1))).permute(0, 2, 1))
+        out, _  = self.lstm(lstm_in)
+        weights = torch.softmax(self.attn(out).squeeze(-1), dim=1).unsqueeze(-1)
+        return self.fc(self.dropout((out * weights).sum(dim=1)))
 
 _dl_cache = {}
 
@@ -263,7 +297,7 @@ def predict(text: str, model_name: str):
 RESULTS = [
     # model                micro_f1  macro_f1  hamming
     ("Logistic Regression", 0.4448,   0.2388,   0.0342),
-    ("LinearSVC",           0.5384,   0.3755,   0.0359),
+    ("LinearSVC",           0.5233,   0.4266,   0.0458),
     ("XGBoost",             0.5485,   0.4044,   0.0378),
     ("BiLSTM",              0.5415,   0.4548,   0.0469),
     ("CNN-LSTM",            0.5371,   0.4428,   0.0457),
@@ -522,4 +556,9 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
             )
 
 if __name__ == "__main__":
+    # Preload local models so first prediction isn't slow.
+    # Transformers are skipped — they're 300MB each and download on first use.
+    _load_classical()
+    _load_lstm()
+    _load_cnn_lstm()
     demo.launch()
