@@ -15,7 +15,12 @@ pinned: false
 
 Multi-label emotion classification on the [GoEmotions](https://huggingface.co/datasets/google-research-datasets/go_emotions) dataset (28 emotion labels, 54,263 Reddit comments). We compare three families of models — Classical ML, custom Deep Learning, and fine-tuned Transformers — and deploy all eight in a live Gradio app with a Mood Journal feature.
 
-**Live demo:** https://huggingface.co/spaces/YatishW79/emotion-recognition-nlp
+**[▶ Live demo on Hugging Face](https://huggingface.co/spaces/YatishW79/emotion-recognition-nlp)** · Python · scikit-learn · XGBoost · PyTorch · Hugging Face Transformers · Gradio
+
+![Macro- and micro-F1 across seven transformer experiment rounds](transformers/results/experiment_progression.png)
+*Seven experiment rounds (epochs, learning rate, class-weight caps, per-class thresholds) took RoBERTa's macro-F1 from 0.38 to 0.53.*
+
+> The Space sleeps when idle; the first load takes about a minute.
 
 ---
 
@@ -56,6 +61,8 @@ emotion-recognition-nlp/
 ├── deep_learning/
 │   ├── lstm_training.ipynb         # BiLSTM training (Surender)
 │   └── cnn_lstm_training.ipynb     # CNN-LSTM training (Surender)
+├── transformers/                   # BERT / DistilBERT / RoBERTa fine-tuning, experiments, results
+├── report/                         # LaTeX project report + figures
 ├── requirements.txt                # Root requirements (HF Spaces)
 └── README.md
 ```
@@ -65,7 +72,7 @@ emotion-recognition-nlp/
 ## Run Locally
 
 ```bash
-git clone https://github.khoury.northeastern.edu/yatish/emotion-recognition-nlp.git
+git clone https://github.com/Yatish-w/emotion-recognition-nlp.git
 cd emotion-recognition-nlp
 pip install -r app/requirements.txt
 python app/app.py
