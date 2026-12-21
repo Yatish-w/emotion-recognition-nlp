@@ -1,0 +1,19 @@
+
+**/__pycache__
+**/*.pyc
+
+.venv/
+venv/
+
+.env
+
+runs/
+
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# other outfiles related to claude
+out.txt

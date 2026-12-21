@@ -1,0 +1,11 @@
+{
+  "name": "e7-bert",
+  "description": "Extended threshold sweep on E4-bert. E6 showed metrics still rising at 0.65 — threshold=0.75 is the confirmed peak (macro_f1=0.5175, micro_f1=0.5778, hamming=0.0366 on validation). Reuses E4 trained weights, no retraining.",
+  "model": "bert-base-uncased",
+  "model_path": "runs/e4-bert/model",
+  "skip_train": true,
+  "threshold": 0.75,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

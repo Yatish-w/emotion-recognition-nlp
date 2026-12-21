@@ -1,0 +1,11 @@
+{
+  "name": "e6-bert",
+  "description": "Threshold-tuned inference on E4-bert (capped pos_weight). Reuses E4-bert trained weights without retraining. Applies same threshold strategy as e6-distilbert to check whether the threshold benefit is consistent across architectures.",
+  "model": "bert-base-uncased",
+  "model_path": "runs/e4-bert/model",
+  "skip_train": true,
+  "threshold": 0.65,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

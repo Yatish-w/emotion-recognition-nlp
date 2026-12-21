@@ -1,0 +1,9 @@
+{
+  "name": "e5-distilbert",
+  "description": "Control experiment: 5 epochs with no pos_weight at all (standard BCEWithLogitsLoss). Baseline E0 used 3 epochs without pos_weight. This isolates the effect of more training from the effect of loss weighting — if E5 scores similarly to E4, pos_weight adds no value and should be dropped.",
+  "model": "distilbert-base-uncased",
+  "learning_rate": 5e-5,
+  "epochs": 5,
+  "use_pos_weight": false,
+  "skip": false
+}

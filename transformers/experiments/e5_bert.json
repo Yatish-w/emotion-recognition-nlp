@@ -1,0 +1,9 @@
+{
+  "name": "e5-bert",
+  "description": "Control experiment: BERT with 5 epochs and no pos_weight (standard BCEWithLogitsLoss). Mirrors e5-distilbert to isolate the effect of pos_weight vs. training duration on BERT. Compare against e4-bert to determine whether pos_weight adds value for BERT.",
+  "model": "bert-base-uncased",
+  "learning_rate": 5e-5,
+  "epochs": 5,
+  "use_pos_weight": false,
+  "skip": false
+}

@@ -1,0 +1,8 @@
+{
+  "name": "e1-distilbert",
+  "description": "pos_weight loss + weighted_f1 target. Same LR and epochs as E0 baseline. Tests whether imbalance correction alone improves rare-emotion recall.",
+  "model": "distilbert",
+  "learning_rate": 5e-5,
+  "epochs": 3,
+  "skip": false
+}

@@ -1,0 +1,11 @@
+{
+  "name": "e7-distilbert",
+  "description": "Extended threshold sweep on E4-distilbert. E6 showed metrics still rising at 0.65 — threshold=0.70 is the confirmed peak (macro_f1=0.5258, micro_f1=0.5757, hamming=0.0386 on validation). Reuses E4 trained weights, no retraining.",
+  "model": "distilbert-base-uncased",
+  "model_path": "runs/e4-distilbert/model",
+  "skip_train": true,
+  "threshold": 0.70,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

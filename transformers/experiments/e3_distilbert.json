@@ -1,0 +1,8 @@
+{
+  "name": "e3-distilbert",
+  "description": "E2 + lower learning rate. Standard fine-tuning LR for BERT-scale models is 1e-5 to 3e-5. Default 5e-5 is known to cause instability on larger pretrained models. DistilBERT is smaller so 3e-5 is the midpoint.",
+  "model": "distilbert",
+  "learning_rate": 3e-5,
+  "epochs": 5,
+  "skip": false
+}

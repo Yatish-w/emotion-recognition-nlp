@@ -1,0 +1,10 @@
+{
+  "name": "e4-distilbert",
+  "description": "E3 showed pos_weight too aggressive — grief/pride at ~200x caused over-prediction (hamming doubled, micro_f1 dropped). Capping at 10x preserves imbalance correction while preventing rare labels from dominating. DistilBERT at best E2 config (5e-5, 5 epochs).",
+  "model": "distilbert-base-uncased",
+  "learning_rate": 5e-5,
+  "epochs": 5,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

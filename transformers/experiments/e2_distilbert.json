@@ -1,0 +1,8 @@
+{
+  "name": "e2-distilbert",
+  "description": "E1 + more epochs. Training logs from E0 show macro F1 jumped 0.10 between epoch 2 and 3 and loss was still declining — model had not converged. 5 epochs tests whether continued training yields further gains.",
+  "model": "distilbert",
+  "learning_rate": 5e-5,
+  "epochs": 5,
+  "skip": false
+}

@@ -1,0 +1,10 @@
+{
+  "name": "e4-roberta",
+  "description": "Cap-at-10x pos_weight strategy for RoBERTa. Completes the E4 row across all three models. RoBERTa E2 scored 0.532 weighted_f1 — lower than BERT/DistilBERT, but capped pos_weight may close that gap. LR=5e-5, 5 epochs (E2 config).",
+  "model": "roberta-base",
+  "learning_rate": 5e-5,
+  "epochs": 5,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

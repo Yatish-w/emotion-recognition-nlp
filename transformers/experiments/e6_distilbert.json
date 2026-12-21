@@ -1,0 +1,11 @@
+{
+  "name": "e6-distilbert",
+  "description": "Threshold-tuned inference on E4-distilbert (capped pos_weight, best macro_f1). Reuses E4 trained weights without retraining — only raises the decision threshold above 0.5 to cut false positives (lower hamming) while keeping pos_weight's rare-class recall benefit. Threshold chosen via sweep_threshold.py on the validation split.",
+  "model": "distilbert-base-uncased",
+  "model_path": "runs/e4-distilbert/model",
+  "skip_train": true,
+  "threshold": 0.65,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

@@ -1,0 +1,11 @@
+{
+  "name": "e6-roberta",
+  "description": "Threshold-tuned inference on E4-roberta (capped pos_weight). Reuses E4-roberta trained weights without retraining. Threshold=0.80 is the confirmed peak by combined macro+micro F1 from val sweep (macro=0.5258, micro=0.5701, hamming=0.0365).",
+  "model": "roberta-base",
+  "model_path": "runs/e4-roberta/model",
+  "skip_train": true,
+  "threshold": 0.80,
+  "max_weight": 10,
+  "use_pos_weight": true,
+  "skip": false
+}

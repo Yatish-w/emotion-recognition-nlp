@@ -1,0 +1,9 @@
+{
+  "name": "e5-roberta",
+  "description": "Control experiment: RoBERTa with 5 epochs and no pos_weight (standard BCEWithLogitsLoss). Mirrors e5-distilbert to isolate the effect of pos_weight vs. training duration on RoBERTa. RoBERTa has not been tested at 5e-5 for 5 epochs without pos_weight.",
+  "model": "roberta-base",
+  "learning_rate": 5e-5,
+  "epochs": 5,
+  "use_pos_weight": false,
+  "skip": false
+}

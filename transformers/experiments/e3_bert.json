@@ -1,0 +1,8 @@
+{
+  "name": "e3-bert",
+  "description": "E2 + lower learning rate. Standard fine-tuning LR for BERT-scale models is 1e-5 to 3e-5. RoBERTa and BERT are full-sized so 2e-5 is used to avoid disrupting pretrained representations.",
+  "model": "bert",
+  "learning_rate": 2e-5,
+  "epochs": 5,
+  "skip": false
+}
