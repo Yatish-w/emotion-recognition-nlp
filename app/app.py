@@ -9,6 +9,21 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+_HF_SPACE_REPO = "YatishW79/emotion-recognition-nlp"
+
+def _get_model_file(relative_path: str) -> str:
+    """Return local path if it exists, otherwise download from HuggingFace Space."""
+    local = os.path.join(os.path.dirname(__file__), relative_path)
+    if os.path.isfile(local):
+        return local
+    from huggingface_hub import hf_hub_download
+    # In the Space repo the files live under app/ (mirrors this repo's layout)
+    return hf_hub_download(
+        repo_id=_HF_SPACE_REPO,
+        filename=f"app/{relative_path}",
+        repo_type="space",
+    )
+
 EMOTION_LABELS = [
     "admiration", "amusement", "anger", "annoyance", "approval", "caring",
     "confusion", "curiosity", "desire", "disappointment", "disapproval",
@@ -37,14 +52,14 @@ _classical_cache = {}
 def _load_classical():
     if _classical_cache:
         return _classical_cache
-    base = os.path.join(os.path.dirname(__file__), "models", "classical")
-    _classical_cache["tfidf"]          = joblib.load(os.path.join(base, "tfidf_vectorizer.pkl"))
-    _classical_cache["mlb"]            = joblib.load(os.path.join(base, "mlb.pkl"))
-    _classical_cache["lr"]             = joblib.load(os.path.join(base, "logistic_regression.pkl"))
-    _classical_cache["svm"]            = joblib.load(os.path.join(base, "linearsvc.pkl"))
-    _classical_cache["xgb"]            = joblib.load(os.path.join(base, "xgboost.pkl"))
-    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(os.path.join(base, "thresholds_lr.pkl")), LR_MIN_THRESHOLD)
-    _classical_cache["thresholds_svm"] = np.maximum(joblib.load(os.path.join(base, "thresholds_linearsvc.pkl")), MIN_TUNED_THRESHOLD)
+    g = lambda f: _get_model_file(f"models/classical/{f}")
+    _classical_cache["tfidf"]          = joblib.load(g("tfidf_vectorizer.pkl"))
+    _classical_cache["mlb"]            = joblib.load(g("mlb.pkl"))
+    _classical_cache["lr"]             = joblib.load(g("logistic_regression.pkl"))
+    _classical_cache["svm"]            = joblib.load(g("linearsvc.pkl"))
+    _classical_cache["xgb"]            = joblib.load(g("xgboost.pkl"))
+    _classical_cache["thresholds_lr"]  = np.maximum(joblib.load(g("thresholds_lr.pkl")), LR_MIN_THRESHOLD)
+    _classical_cache["thresholds_svm"] = np.maximum(joblib.load(g("thresholds_linearsvc.pkl")), MIN_TUNED_THRESHOLD)
     return _classical_cache
 
 
@@ -152,21 +167,14 @@ _LSTM_THRESHOLD = 0.40
 def _load_lstm():
     if _lstm_cache:
         return _lstm_cache["model"], _lstm_cache["vocab"], _lstm_cache["thresholds"]
-    model_dir  = os.path.join(os.path.dirname(__file__), "models", "lstm")
-    ckpt_path  = os.path.join(model_dir, "lstm_model.pt")
-    vocab_path = os.path.join(model_dir, "vocab.pkl")
-    thr_path   = os.path.join(model_dir, "thresholds_lstm.pkl")
-    if not os.path.isfile(ckpt_path):
-        raise FileNotFoundError(
-            f"BiLSTM checkpoint not found at {ckpt_path}. "
-            "Run deep_learning/lstm_training.ipynb first."
-        )
-    ckpt = torch.load(ckpt_path, map_location="cpu")
+    g = lambda f: _get_model_file(f"models/lstm/{f}")
+    ckpt = torch.load(g("lstm_model.pt"), map_location="cpu")
     model = BiLSTMClassifier(**ckpt["config"])
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
-    with open(vocab_path, "rb") as f:
+    with open(g("vocab.pkl"), "rb") as f:
         vocab = pickle.load(f)
+    thr_path = g("thresholds_lstm.pkl")
     thresholds = joblib.load(thr_path) if os.path.isfile(thr_path) else np.full(28, _LSTM_THRESHOLD)
     _lstm_cache["model"]      = model
     _lstm_cache["vocab"]      = vocab
@@ -202,21 +210,14 @@ _cnn_lstm_cache: dict = {}
 def _load_cnn_lstm():
     if _cnn_lstm_cache:
         return _cnn_lstm_cache["model"], _cnn_lstm_cache["vocab"], _cnn_lstm_cache["thresholds"]
-    model_dir  = os.path.join(os.path.dirname(__file__), "models", "cnn_lstm")
-    ckpt_path  = os.path.join(model_dir, "cnn_lstm_model.pt")
-    vocab_path = os.path.join(model_dir, "vocab.pkl")
-    thr_path   = os.path.join(model_dir, "thresholds_cnn_lstm.pkl")
-    if not os.path.isfile(ckpt_path):
-        raise FileNotFoundError(
-            f"CNN-LSTM checkpoint not found at {ckpt_path}. "
-            "Run deep_learning/cnn_lstm_training.ipynb first."
-        )
-    ckpt = torch.load(ckpt_path, map_location="cpu")
+    g = lambda f: _get_model_file(f"models/cnn_lstm/{f}")
+    ckpt = torch.load(g("cnn_lstm_model.pt"), map_location="cpu")
     model = CNNLSTMClassifier(**ckpt["config"])
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
-    with open(vocab_path, "rb") as f:
+    with open(g("vocab.pkl"), "rb") as f:
         vocab = pickle.load(f)
+    thr_path = g("thresholds_cnn_lstm.pkl")
     thresholds = joblib.load(thr_path) if os.path.isfile(thr_path) else np.full(28, 0.40)
     _cnn_lstm_cache["model"]      = model
     _cnn_lstm_cache["vocab"]      = vocab
@@ -509,12 +510,12 @@ with gr.Blocks(title="Emotion Recognition in Text", theme=_theme) as demo:
             gr.Markdown(
                 """
                 ### Key Findings
-                - **RoBERTa** achieves the best overall performance (Micro F1: 0.5678, Macro F1: 0.5252); all three transformers cluster within 0.002 Micro F1 of each other, suggesting marginal returns from larger models on this task
+                - **RoBERTa** achieves the best overall performance (Micro F1: 0.5678, Macro F1: 0.5252); **DistilBERT** trails RoBERTa by only 0.006 Macro F1 (0.5197) at 40% fewer parameters and actually outperforms the larger BERT (Macro F1: 0.5065), making it the pragmatic deployment choice
                 - **XGBoost** is the strongest classical model (Micro F1: 0.5485) and comes surprisingly close to transformers on frequency-weighted prediction — the gap only widens on Macro F1 (0.4044 vs ~0.52), where rare emotion classes matter
                 - **BiLSTM and CNN-LSTM bridge the gap**: both outperform classical ML on Macro F1 (0.4548 / 0.4428) while staying below transformers, confirming that sequence modeling over bag-of-words helps even without pre-training
                 - **Logistic Regression is the weakest** (Macro F1: 0.2388) — it struggles most with rare emotion classes despite class-weight balancing and per-class threshold tuning, showing the limits of a linear model on a 28-label imbalanced task
                 - **Hamming Loss is low across all models** (0.034–0.047), meaning individual label predictions are mostly correct; the harder challenge is getting the full label set right per sample (exact match / Subset Accuracy)
-                - **Class imbalance handling**: LR used no class weights + min threshold 0.45; LinearSVC used `class_weight='balanced'` + Platt calibration + per-class thresholds (min 0.30); XGBoost used per-label `scale_pos_weight`
+                - **Class imbalance handling**: LR used `class_weight='balanced'` + per-class thresholds (min 0.40, +0.02 Macro F1); LinearSVC used `class_weight='balanced'` + Platt calibration + per-class thresholds (min 0.30, +0.09 Macro F1); XGBoost used per-label `scale_pos_weight` (+0.08 Macro F1)
                 - `gratitude` is the easiest emotion to detect (high frequency, distinctive vocabulary); `grief`, `nervousness`, and `pride` are the hardest due to severe class imbalance (fewer than 200 training examples each)
                 """
             )
